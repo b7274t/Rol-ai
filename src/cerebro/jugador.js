@@ -108,11 +108,11 @@ export class Jugador {
     }
   }
 
-  async bucle(c, { system, partes, herramientas, alUsar, vueltas = 8 }) {
+  async bucle(c, { system, partes, herramientas, alUsar, vueltas = 8, forzar, largo }) {
     const contents = [{ role: 'user', parts: partes }];
     let modelos = 'jugador';
     for (let i = 0; i < vueltas; i++) {
-      const r = await this.ia.generar({ modelos, system, contents, herramientas: declarar(herramientas) });
+      const r = await this.ia.generar({ modelos, system, contents, herramientas: declarar(herramientas), forzar: forzar && i === 0, largo });
       if (!r.llamadas.length) return r.texto;
       if (r.llamadas.some((l) => l.name === 'pasar')) return '';
       modelos = [r.modelo]; // la misma jugada se termina con el mismo modelo
@@ -169,7 +169,7 @@ prohibe: nombres cortos de clases, especies, hechizos u objetos que esa regla pr
 Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.
 Reglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.
 Al terminar, contá en una o dos oraciones qué cambió, sin formato.`,
-      partes, herramientas: [EDITAR], alUsar: () => { guardo = true; },
+      partes, herramientas: [EDITAR], forzar: true, largo: 32000, alUsar: () => { guardo = true; },
     });
     if (!guardo) throw new Error(texto || 'No se pudo actualizar la ficha.');
     return texto;

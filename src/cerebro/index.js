@@ -63,8 +63,8 @@ export class Cerebro {
         return mensaje;
       }
       case 'nivel20': {
-        const pdf = await bajarPdf(d.enlace, this.traer);
-        c.nivel20 = corto(d.enlace, 300);
+        const pdf = d.pdf ?? await bajarPdf(d.enlace, this.traer);
+        if (!d.pdf) c.nivel20 = corto(d.enlace, 300);
         const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si no trae personalidad, creale una acorde a su historia.', pdf);
         mesa.publicar();
         return mensaje;

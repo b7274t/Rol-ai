@@ -45,7 +45,9 @@ test('ficha: prohibidos, espacios, vida y objetos', () => {
 
 test('enlaces de Nivel20', () => {
   assert.equal(urlPdf('https://nivel20.com/games/dnd-5/characters/12-ana?x=1'), 'https://nivel20.com/games/dnd-5/characters/12-ana/print.pdf');
-  for (const malo of ['http://localhost/games/a/characters/1', 'https://nivel20.com.malo.io/games/a/characters/1', 'hola']) assert.throws(() => urlPdf(malo));
+  assert.equal(urlPdf('nivel20.com/campaigns/63962-repent/characters/853949-yveltal'), 'https://nivel20.com/campaigns/63962-repent/characters/853949-yveltal/print.pdf');
+  assert.equal(urlPdf('Mirá mi pj: https://nivel20.com/games/dnd-5/campaigns/1-a/characters/17-kaezrik/print.pdf'), 'https://nivel20.com/games/dnd-5/campaigns/1-a/characters/17-kaezrik/print.pdf');
+  for (const malo of ['http://localhost/games/a/characters/1', 'https://nivel20.com.malo.io/games/a/characters/1', 'hola', 'https://nivel20.com/games/dnd-5']) assert.throws(() => urlPdf(malo));
 });
 
 // Gemini simulado a nivel HTTP: usa el mismo formato que la API.
@@ -120,6 +122,13 @@ test('cupo agotado: cambia de modelo y avisa si no queda ninguno', async () => {
   assert.match(m.avisos.at(-1), /cupo gratuito/);
   const antes = m.pedidos.length; await m.c.pedir('turno'); await dormir(60);
   assert.equal(m.pedidos.length, antes, 'no insiste mientras espera el cupo');
+});
+
+test('respuesta cortada: prueba otro modelo', async () => {
+  let n = 0;
+  const g = new Gemini('k', { traer: async () => (n++ ? dice([{ text: 'ok' }]) : res(200, { candidates: [{ content: {}, finishReason: 'MAX_TOKENS' }] })) });
+  assert.equal((await g.generar({ modelos: 'jugador', system: '', contents: [] })).texto, 'ok');
+  assert.match(g.diario.join(), /MAX_TOKENS/); assert.doesNotMatch(g.diario.join(), /"k"/);
 });
 
 test('las evaluaciones espontáneas se espacian, el turno directo no', async () => {

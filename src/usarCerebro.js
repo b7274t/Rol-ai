@@ -62,5 +62,7 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
   const salir = () => { cerebro.current?.cerrar(); setCampana(null); AsyncStorage.removeItem(ULTIMA).catch(() => {}); };
   const olvidarClave = async () => { salir(); await SecureStore.deleteItemAsync(CLAVE); cerebro.current = null; setConClave(false); };
 
-  return { listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
+  const diagnostico = () => cerebro.current?.jugador.ia.diario.join('\n') ?? '';
+
+  return { diagnostico, listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
 }

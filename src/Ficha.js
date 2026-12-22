@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { File } from 'expo-file-system';
 import { Boton, Campo, Chip, Entrada, Seccion, e } from './ui';
 import { C } from './tema';
 
@@ -17,6 +19,12 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
     setOcupado(cual);
     try { alAviso((await pedir(evento, datos)) || 'Listo.'); if (cual === 'cambio') setPedido(''); } catch (x) { alAviso(x.message); }
     setOcupado('');
+  };
+  const elegirPdf = async () => {
+    try {
+      const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
+      if (!r.canceled) await trabajar('nivel20', 'nivel20', { pdf: await new File(r.assets[0].uri).base64() });
+    } catch (x) { alAviso(`No pude leer el PDF: ${x.message}`); }
   };
   const guardar = (cambios) => mandar('ficha', { cambios });
   const espacios = Object.entries(pj.espacios);
@@ -39,9 +47,10 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
         </Seccion>
       ) : null}
 
-      <Seccion titulo={pj.nombre ? 'Actualizar desde Nivel20' : 'Traer de Nivel20'} nota="El personaje tiene que ser público. Se lee su PDF; la app no cambia nada en tu cuenta.">
+      <Seccion titulo={pj.nombre ? 'Actualizar desde Nivel20' : 'Traer de Nivel20'} nota="Pegá el enlace si el personaje es público, o elegí el PDF que descargaste. La app no cambia nada en tu cuenta.">
         <Entrada accessibilityLabel="Enlace de Nivel20" value={enlace} onChangeText={setEnlace} placeholder="https://nivel20.com/games/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
         <Boton titulo="Traer ficha" ocupado={ocupado === 'nivel20'} desactivado={!enlace.trim() || !!ocupado} alTocar={() => trabajar('nivel20', 'nivel20', { enlace })} />
+        <Boton titulo="Elegir PDF" desactivado={!!ocupado} alTocar={elegirPdf} />
       </Seccion>
 
       <Seccion titulo={pj.nombre ? 'Pedir un cambio' : 'O que se cree solo'} nota={pj.nombre ? 'Por ejemplo: "subí a nivel 5" o "agregale una espada +1".' : 'Contale qué querés, o dejalo vacío para que elija todo. Respeta lo prohibido en la campaña.'}>

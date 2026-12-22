@@ -1,7 +1,7 @@
-import { ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Share, Text, View } from 'react-native';
 import { Boton, Campo, Chip, ListaEditable, Seccion, e } from './ui';
 
-export function Campana({ c, mandar, alSalir }) {
+export function Campana({ c, mandar, alSalir, diagnostico }) {
   const cambiar = (d) => mandar('ajustes', d);
   return (
     <ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
@@ -46,6 +46,9 @@ export function Campana({ c, mandar, alSalir }) {
           {c.recuerdos.map((x, i) => <Text key={i} style={e.texto}>{x}</Text>)}
         </Seccion>
       )}
+      <Seccion titulo="¿Algo anda mal?" nota="Comparte los últimos pedidos a la IA y sus errores. No incluye tu clave ni la conversación.">
+        <Boton titulo="Compartir diagnóstico" alTocar={() => Share.share({ message: `Rol IA, Android ${Platform.Version}\n${diagnostico() || 'Sin pedidos todavía'}` })} />
+      </Seccion>
       <Boton titulo="Cambiar de campaña" alTocar={alSalir} />
     </ScrollView>
   );

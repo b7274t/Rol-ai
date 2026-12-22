@@ -1,0 +1,45 @@
+appId: com.damico.rolia
+---
+- launchApp: { clearState: true }
+- extendedWaitUntil: { visible: "Activar la IA gratuita", timeout: 60000 }
+- takeScreenshot: 01-clave
+- tapOn: "Clave de Gemini"
+- inputText: "prueba"
+- hideKeyboard
+- tapOn: "Empezar"
+- extendedWaitUntil: { visible: "Campaña nueva", timeout: 20000 }
+- takeScreenshot: 02-campanas
+- tapOn: "Nombre de la campaña"
+- inputText: "Mina perdida"
+- takeScreenshot: 03-teclado
+- hideKeyboard
+- tapOn: "Crear campaña"
+- extendedWaitUntil: { visible: "Te toca", timeout: 20000 }
+- tapOn: "Ficha"
+- tapOn: "Enlace de Nivel20"
+- inputText: "https://nivel20.com/campaigns/63962-repent/characters/853949-yveltal"
+- takeScreenshot: 04-enlace
+- hideKeyboard
+- tapOn: "Traer ficha"
+- extendedWaitUntil: { visible: "Ficha importada.*|Nivel20 no.*|.*error.*", timeout: 60000 }
+- takeScreenshot: 05-nivel20
+- tapOn: "Mesa"
+- tapOn: "Escribir a la mesa"
+- inputText: "vas vos Kaelen"
+- takeScreenshot: 06-escribiendo
+- tapOn: "Enviar"
+- hideKeyboard
+- extendedWaitUntil: { visible: "Avanzo pegado.*", timeout: 30000 }
+- takeScreenshot: 07-respuesta
+- tapOn: "Escuchar la mesa"
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: 08-permiso
+- tapOn: { text: "(?i)while using the app|mientras.*app.*", optional: true }
+- waitForAnimationToEnd: { timeout: 8000 }
+- takeScreenshot: 09-escuchando
+- tapOn: "Campaña"
+- takeScreenshot: 10-campana
+- stopApp
+- launchApp: { clearState: false }
+- extendedWaitUntil: { visible: "Te toca", timeout: 30000 }
+- takeScreenshot: 11-reabierta
