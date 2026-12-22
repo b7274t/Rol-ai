@@ -23,7 +23,7 @@ jobs:
       - run: npx expo prebuild -p android --no-install
       - name: Compilar
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a || (sleep 45 && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a) || (sleep 120 && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a)
       - name: Publicar para descargar desde el celular
         env:
           GH_TOKEN: ${{ github.token }}

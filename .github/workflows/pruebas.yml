@@ -34,7 +34,7 @@ jobs:
           sed -i 's|<application |<application android:usesCleartextTraffic="true" |' android/app/src/main/AndroidManifest.xml
       - name: Compilar
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64 || (sleep 45 && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64) || (sleep 120 && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64)
       - run: cp android/app/build/outputs/apk/release/app-release.apk app-prueba.apk
       - run: curl -fsSL "https://get.maestro.mobile.dev" | bash
       - name: Habilitar aceleración
