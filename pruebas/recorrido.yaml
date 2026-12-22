@@ -21,7 +21,7 @@ appId: com.damico.rolia
 - takeScreenshot: 04-enlace
 - hideKeyboard
 - tapOn: "Traer ficha"
-- extendedWaitUntil: { visible: "Ficha importada.*|Nivel20 no.*|.*error.*", timeout: 60000 }
+- extendedWaitUntil: { visible: "Ficha guardada.*|Nivel20 no.*|.*error.*", timeout: 60000 }
 - takeScreenshot: 05-nivel20
 - tapOn: "Mesa"
 - tapOn: "Escribir a la mesa"

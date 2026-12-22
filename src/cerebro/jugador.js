@@ -108,7 +108,7 @@ export class Jugador {
     }
   }
 
-  async bucle(c, { system, partes, herramientas, alUsar, vueltas = 8, forzar, largo }) {
+  async bucle(c, { system, partes, herramientas, alUsar, vueltas = 8, forzar, largo, terminado }) {
     const contents = [{ role: 'user', parts: partes }];
     let modelos = 'jugador';
     for (let i = 0; i < vueltas; i++) {
@@ -129,6 +129,7 @@ export class Jugador {
           return { functionResponse: { ...(l.id && { id: l.id }), name: l.name, response } };
         }),
       });
+      if (terminado?.()) return r.texto;
     }
     return '';
   }
@@ -168,11 +169,13 @@ prohibe: nombres cortos de clases, especies, hechizos u objetos que esa regla pr
       system: `Administrás la ficha de un personaje de D&D 5e para la campaña "${c.nombre}". Hacé el pedido con editar_ficha, con números correctos según el manual (modificadores, competencia, vida, espacios de conjuro). Si te dan un PDF, copiá sus datos tal cual, sin inventar lo que falta.
 Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.
 Reglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.
-Al terminar, contá en una o dos oraciones qué cambió, sin formato.`,
+Hacé todos los cambios en una sola llamada.`,
       partes, herramientas: [EDITAR], forzar: true, largo: 32000, alUsar: () => { guardo = true; },
+      terminado: () => guardo, // con la ficha guardada no hace falta otra vuelta, que volvería a mandar el PDF entero
     });
     if (!guardo) throw new Error(texto || 'No se pudo actualizar la ficha.');
-    return texto;
+    const p = c.personaje;
+    return `Ficha guardada: ${[p.nombre, p.clase, `nivel ${p.nivel}`].filter(Boolean).join(', ')}.`;
   }
 
   async resumir(c, viejos) {

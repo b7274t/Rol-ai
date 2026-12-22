@@ -152,7 +152,8 @@ test('sesión larga: resume y conserva lo reciente', async () => {
 test('Nivel20: manda el PDF y arma la ficha; clave y modelos', async () => {
   const m = await montar({ evaluar: () => ({}), texto: 'Traje a Raist.', herramienta: { name: 'editar_ficha', args: { nombre: 'Raist', clase: 'Mago' } } });
   m.c.traer = async () => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.7 prueba').buffer });
-  assert.equal(await m.c.pedir('nivel20', { enlace: 'https://nivel20.com/games/dnd-5/characters/1-raist' }), 'Traje a Raist.');
+  assert.equal(await m.c.pedir('nivel20', { enlace: 'https://nivel20.com/games/dnd-5/characters/1-raist' }), 'Ficha guardada: Raist, Mago, nivel 1.');
+  assert.equal(m.pedidos.length, 1, 'el PDF se manda una sola vez');
   assert.equal(atob(m.pedidos[0].cuerpo.contents[0].parts[0].inlineData.data), '%PDF-1.7 prueba'); assert.equal(m.est.personaje.nombre, 'Raist');
 
   await assert.rejects(new Gemini('mala', { traer: async () => res(400, { error: { message: 'API key not valid' } }) }).comprobar(), /no aceptó esa clave/);
