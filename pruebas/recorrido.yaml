@@ -17,7 +17,7 @@ appId: com.damico.rolia
 - extendedWaitUntil: { visible: "Te toca", timeout: 20000 }
 - tapOn: "Ficha"
 - tapOn: "Enlace de Nivel20"
-- inputText: "https://nivel20.com/campaigns/63962-repent/characters/853949-yveltal"
+- inputText: "https://nivel20.com/games/dnd-5/characters/1050659-gimli"
 - takeScreenshot: 04-enlace
 - hideKeyboard
 - tapOn: "Traer ficha"
