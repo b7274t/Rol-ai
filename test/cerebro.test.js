@@ -112,7 +112,7 @@ test('partida: turno, iniciativa, pausa, reglas y persistencia', async () => {
 });
 
 test('cupo agotado: cambia de modelo y avisa si no queda ninguno', async () => {
-  let agotados = ['gemini-3.8-flash'];
+  let agotados = ['gemini-4-hydrogen'];
   const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Voy.',
     antes: (u) => (agotados.some((x) => u.includes(`${x}:`)) ? res(429, { error: { message: 'quota', details: [{ retryDelay: '30s' }] } }) : null) });
   await m.c.pedir('turno'); await dormir(60);
@@ -122,6 +122,26 @@ test('cupo agotado: cambia de modelo y avisa si no queda ninguno', async () => {
   assert.match(m.avisos.at(-1), /cupo gratuito/);
   const antes = m.pedidos.length; await m.c.pedir('turno'); await dormir(60);
   assert.equal(m.pedidos.length, antes, 'no insiste mientras espera el cupo');
+});
+
+test('modelo lento: consulta a otro en paralelo y gana el primero', async () => {
+  const pedidos = [];
+  const lento = (op) => new Promise((_, mal) => { op.signal.addEventListener('abort', () => mal(new Error('aborted'))); });
+  const g = new Gemini('k', { traer: (u, op) => { pedidos.push(u); return u.includes('4-hydrogen') ? lento(op) : Promise.resolve(dice([{ text: 'rápido' }])); } });
+  const p = { modelos: 'jugador', paciencia: 40, system: '', contents: [] };
+  const t = Date.now(); assert.equal((await g.generar(p)).texto, 'rápido'); assert.ok(Date.now() - t < 500);
+  await g.generar(p); assert.match(pedidos[2], /3\.6-flash/, 'la próxima vez deja al lento para el final');
+});
+
+test('si el modelo cae a mitad de la jugada, otro la termina sin repetir la tirada', async () => {
+  let n = 0;
+  const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Listo.', herramienta: { name: 'tirar_dado', args: { expresion: '1d20', motivo: 'Fuerza' } },
+    antes: (u) => (u.includes('4-hydrogen') && n++ > 0 ? res(503, { error: { message: 'high demand' } }) : null) });
+  m.pedidos.length = 0;
+  const original = m.ia.traer;
+  m.ia.traer = async (u, op) => (JSON.stringify(op.body).includes('Ya usaste herramientas') ? dice([{ text: 'Listo.' }]) : original(u, op));
+  await m.c.pedir('turno'); await dormir(80);
+  assert.deepEqual(m.dichos, ['Listo.']); assert.equal(m.est.registro.filter((r) => /Fuerza/.test(r.texto)).length, 1);
 });
 
 test('respuesta cortada: prueba otro modelo', async () => {

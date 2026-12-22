@@ -1,8 +1,9 @@
-// Habla con la API gratuita de Gemini. Cada modelo tiene su propio cupo: si uno se agota, pasa al siguiente.
+// Habla con la API gratuita de Gemini. Cada modelo tiene su propio cupo y sus momentos de saturación:
+// si uno falla se pasa al siguiente, y si tarda se consulta a otro en paralelo y gana el primero que conteste.
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 export const MODELOS = {
-  jugador: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
+  jugador: ['gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
   rapido: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'],
 };
 
@@ -10,15 +11,16 @@ export class Gemini {
   constructor(clave, { modelos = MODELOS, traer = (...a) => fetch(...a) } = {}) {
     Object.assign(this, { clave, modelos, traer });
     this.diario = []; // últimos pedidos, para el diagnóstico. Nunca incluye la clave.
+    this.lentos = new Map(); // modelo → hasta cuándo dejarlo para el final
     this.descanso = new Map(); // modelo → hasta cuándo no usarlo
   }
 
   apuntar(t) { this.diario.push(`${new Date().toISOString().slice(11, 19)} ${t}`); this.diario = this.diario.slice(-60); }
 
-  async pedir(ruta, cuerpo, limite = 60000) {
+  async pedir(ruta, cuerpo, limite = 30000, corte = new AbortController()) {
     const inicio = Date.now();
-    const corte = new AbortController();
-    const reloj = setTimeout(() => corte.abort(), limite);
+    let vencido = false;
+    const reloj = setTimeout(() => { vencido = true; corte.abort(); }, limite);
     try {
       const r = await this.traer(BASE + ruta, {
         method: cuerpo ? 'POST' : 'GET', signal: corte.signal,
@@ -32,7 +34,7 @@ export class Gemini {
     } catch (e) {
       this.apuntar(`${ruta.split('?')[0]} ERROR ${e.estado ?? ''} ${Date.now() - inicio} ms ${e.message}`);
       if (e.estado) throw e;
-      throw Object.assign(new Error(corte.signal.aborted ? 'La IA tardó demasiado.' : 'No hay conexión a internet.'), { estado: 0 });
+      throw Object.assign(new Error(corte.signal.aborted ? 'La IA tardó demasiado.' : 'No hay conexión a internet.'), { estado: corte.signal.aborted ? 504 : 0, perdio: corte.signal.aborted && !vencido });
     } finally { clearTimeout(reloj); }
   }
 
@@ -52,41 +54,81 @@ export class Gemini {
     return modelos;
   }
 
-  /** `modelos` puede ser 'jugador', 'rapido' o una lista. Devuelve { modelo, contenido, texto, llamadas }. */
-  async generar({ modelos, system, contents, herramientas, esquema, forzar, largo = 8000 }) {
+  /**
+   * `modelos` puede ser 'jugador', 'rapido' o una lista. `contents` puede ser una función (modelo) => contents.
+   * `paciencia`: milisegundos antes de consultar a otro modelo en paralelo.
+   * Devuelve { modelo, contenido, texto, llamadas }.
+   */
+  generar({ modelos, paciencia = 4000, ...pedido }) {
     const lista = Array.isArray(modelos) ? modelos : this.modelos[modelos];
-    const libres = lista.filter((m) => (this.descanso.get(m) ?? 0) < Date.now());
-    let ultimo = new Error('Se agotó por ahora el cupo gratuito de Gemini. Esperá un minuto; si sigue, se renueva mañana.');
-    for (const modelo of libres) {
-      try {
-        const d = await this.pedir(`/models/${modelo}:generateContent`, {
-          systemInstruction: { parts: [{ text: system }] }, contents,
-          ...(herramientas && { tools: [{ functionDeclarations: herramientas }] }),
-          ...(forzar && { toolConfig: { functionCallingConfig: { mode: 'ANY' } } }),
-          generationConfig: {
-            maxOutputTokens: largo, thinkingConfig: { thinkingLevel: 'LOW' },
-            ...(esquema && { responseMimeType: 'application/json', responseJsonSchema: esquema }),
-          },
-        }, largo > 8000 ? 150000 : 60000);
-        const contenido = d.candidates?.[0]?.content ?? { role: 'model', parts: [] };
-        const partes = contenido.parts ?? [];
-        const corte = d.candidates?.[0]?.finishReason ?? d.promptFeedback?.blockReason;
-        if (!partes.some((p) => p.functionCall || (p.text && !p.thought)) && corte !== 'STOP') throw Object.assign(new Error(`La IA devolvió una respuesta incompleta (${corte}).`), { estado: 500, propio: true });
-        return {
-          modelo, contenido,
-          texto: partes.filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim(),
-          llamadas: partes.filter((p) => p.functionCall).map((p) => p.functionCall),
-        };
-      } catch (e) {
-        if (e.estado === 429) {
-          const porDia = JSON.stringify(e.detalles).includes('PerDay');
-          const espera = porDia ? 3600 : parseFloat(e.detalles.find((x) => x.retryDelay)?.retryDelay) || 60;
-          this.descanso.set(modelo, Date.now() + espera * 1000);
-        } else if (e.estado === 404) this.descanso.set(modelo, Date.now() + 864e5);
-        else if (!e.estado || e.estado === 401 || e.estado === 403 || /api key/i.test(e.message)) throw e;
-        else ultimo = e.propio || e.estado < 500 ? e : new Error('Gemini está saturado. Probá de nuevo en un momento.');
+    const ahora = Date.now();
+    const lento = (m) => (this.lentos.get(m) ?? 0) > ahora;
+    const libres = lista.filter((m) => (this.descanso.get(m) ?? 0) < ahora).sort((a, b) => lento(a) - lento(b));
+    return new Promise((ok, mal) => {
+      let siguiente = 0, listo = false, reloj;
+      let error = new Error('Se agotó por ahora el cupo gratuito de Gemini. Esperá un minuto; si sigue, se renueva mañana.');
+      const enCurso = new Map();
+      const terminar = (f, v) => {
+        if (listo) return;
+        listo = true;
+        clearTimeout(reloj);
+        for (const corte of enCurso.values()) corte.abort();
+        f(v);
+      };
+      const lanzar = () => {
+        clearTimeout(reloj);
+        if (listo) return;
+        const modelo = libres[siguiente++];
+        if (!modelo) { if (!enCurso.size) terminar(mal, error); return; }
+        const corte = new AbortController();
+        enCurso.set(modelo, corte);
+        reloj = setTimeout(() => { this.lentos.set(modelo, Date.now() + 180000); lanzar(); }, paciencia);
+        this.intentar(modelo, pedido, corte).then((r) => { enCurso.delete(modelo); terminar(ok, r); }, (e) => {
+          enCurso.delete(modelo);
+          if (listo) return;
+          if (e.fatal) { terminar(mal, e); return; }
+          if (e.motivo) error = e.motivo;
+          lanzar();
+        });
+      };
+      lanzar();
+    });
+  }
+
+  async intentar(modelo, { system, contents, herramientas, esquema, forzar, largo = 8000 }, corte) {
+    try {
+      const d = await this.pedir(`/models/${modelo}:generateContent`, {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: typeof contents === 'function' ? contents(modelo) : contents,
+        ...(herramientas && { tools: [{ functionDeclarations: herramientas }] }),
+        ...(forzar && { toolConfig: { functionCallingConfig: { mode: 'ANY' } } }),
+        generationConfig: {
+          maxOutputTokens: largo, thinkingConfig: { thinkingLevel: 'LOW' },
+          ...(esquema && { responseMimeType: 'application/json', responseJsonSchema: esquema }),
+        },
+      }, largo > 8000 ? 150000 : 30000, corte);
+      const contenido = d.candidates?.[0]?.content ?? { role: 'model', parts: [] };
+      const partes = contenido.parts ?? [];
+      const fin = d.candidates?.[0]?.finishReason ?? d.promptFeedback?.blockReason;
+      if (!partes.some((p) => p.functionCall || (p.text && !p.thought)) && fin !== 'STOP') throw Object.assign(new Error(`La IA devolvió una respuesta incompleta (${fin}).`), { estado: 422 });
+      return {
+        modelo, contenido,
+        texto: partes.filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim(),
+        llamadas: partes.filter((p) => p.functionCall).map((p) => p.functionCall),
+      };
+    } catch (e) {
+      if (e.perdio) throw e; // lo cortamos porque contestó otro
+      if (e.estado === 429) {
+        const porDia = JSON.stringify(e.detalles).includes('PerDay');
+        const espera = porDia ? 3600 : parseFloat(e.detalles.find((x) => x.retryDelay)?.retryDelay) || 60;
+        this.descanso.set(modelo, Date.now() + espera * 1000);
+      } else if (e.estado === 404) this.descanso.set(modelo, Date.now() + 864e5);
+      else if (!e.estado || e.estado === 401 || e.estado === 403 || /api key/i.test(e.message)) e.fatal = true;
+      else {
+        this.lentos.set(modelo, Date.now() + 180000);
+        e.motivo = e.estado < 500 ? new Error(e.message) : new Error('Gemini está saturado. Probá de nuevo en un momento.');
       }
+      throw e;
     }
-    throw ultimo;
   }
 }
