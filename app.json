@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Rol IA",
+    "slug": "rol-ia",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#14201c",
+    "android": {
+      "package": "com.damico.rolia",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#14201c",
+        "foregroundImage": "./assets/icono-frente.png"
+      }
+    },
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Rol IA escucha la mesa para poder jugar.",
+          "speechRecognitionPermission": "Rol IA transcribe lo que se dice en la mesa.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

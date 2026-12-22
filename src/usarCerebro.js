@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { Cerebro } from './cerebro/index.js';
+import { Gemini } from './cerebro/gemini.js';
+
+const CLAVE = 'gemini-clave', ULTIMA = 'rol-ia:ultima';
+
+export function useCerebro({ alDecir, alCallar, alAviso }) {
+  const [listo, setListo] = useState(false);
+  const [conClave, setConClave] = useState(false);
+  const [campana, setCampana] = useState(null);
+  const [estado, setEstado] = useState('escuchando');
+  const cerebro = useRef(null);
+  const avisos = useRef({});
+  avisos.current = { alDecir, alCallar, alAviso };
+
+  const encender = useCallback(async (ia) => {
+    const c = new Cerebro({
+      disco: AsyncStorage, ia,
+      emitir: (e, d) => {
+        if (e === 'campana') setCampana(d);
+        else if (e === 'estado') setEstado(d);
+        else if (e === 'decir') avisos.current.alDecir(d);
+        else if (e === 'callar') avisos.current.alCallar();
+        else if (e === 'aviso') avisos.current.alAviso(d);
+      },
+    });
+    await c.cargar();
+    cerebro.current = c;
+    setConClave(true);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const clave = await SecureStore.getItemAsync(CLAVE);
+        if (!clave) return;
+        const ia = new Gemini(clave);
+        await encender(ia);
+        ia.comprobar().catch((e) => avisos.current.alAviso(e.message)); // actualiza la lista de modelos en segundo plano
+        const id = await AsyncStorage.getItem(ULTIMA);
+        if (id && cerebro.current.almacen.obtener(id)) cerebro.current.abrir(id);
+      } catch (e) { avisos.current.alAviso(e.message); } finally { setListo(true); }
+    })();
+    return () => cerebro.current?.cerrar();
+  }, [encender]);
+
+  const pedir = useCallback(async (evento, d) => {
+    if (!cerebro.current) throw new Error('Falta la clave de la IA');
+    return cerebro.current.pedir(evento, d);
+  }, []);
+
+  const guardarClave = async (texto) => {
+    const clave = texto.trim();
+    const ia = new Gemini(clave);
+    await ia.comprobar();
+    await SecureStore.setItemAsync(CLAVE, clave);
+    await encender(ia);
+  };
+  const elegir = async (evento, d) => { AsyncStorage.setItem(ULTIMA, await pedir(evento, d)).catch(() => {}); };
+  const salir = () => { cerebro.current?.cerrar(); setCampana(null); AsyncStorage.removeItem(ULTIMA).catch(() => {}); };
+  const olvidarClave = async () => { salir(); await SecureStore.deleteItemAsync(CLAVE); cerebro.current = null; setConClave(false); };
+
+  return { listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
+}

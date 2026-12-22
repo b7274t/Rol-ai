@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { detectarComando } from '../src/cerebro/comandos.js';
+import { tirar } from '../src/cerebro/dados.js';
+import { Almacen } from '../src/cerebro/estado.js';
+import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibido } from '../src/cerebro/ficha.js';
+import { urlPdf } from '../src/cerebro/nivel20.js';
+import { Gemini } from '../src/cerebro/gemini.js';
+import { Cerebro } from '../src/cerebro/index.js';
+
+const discoFalso = () => { const m = new Map(); return { getAllKeys: async () => [...m.keys()], getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => { m.set(k, v); } }; };
+const N = ['Kaelen Sombra', 'Kaelen', 'Kae'];
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('comandos de voz', () => {
+  for (const [frase, esperado] of [
+    ['vas vos Kaelen', 'turno'], ['Kaelen, ¿qué hacés?', 'turno'], ['Dale, te toca, Kailen', 'turno'], ['Kae tirá percepción', 'turno'],
+    ['vas vos Martín', null], ['Kaelen no te toca todavía', 'mencion'], ['el orco mira a Kaelen', 'mencion'],
+    ['Kaelen silencio', 'pausa'], ['Kaelen podés hablar', 'seguir'], ['el orco ataca', null],
+  ]) assert.equal(detectarComando(frase, N), esperado, frase);
+  assert.equal(detectarComando('vas vos', []), null);
+});
+
+test('dados', () => {
+  assert.equal(tirar('2d6+3', 'normal', () => 4).total, 11);
+  assert.equal(tirar('1d8-1d4-1', 'normal', () => 2).total, -1);
+  const s = [5, 17]; assert.equal(tirar('1d20+2', 'ventaja', () => s.shift()).total, 19);
+  for (let i = 0; i < 500; i++) { const { total } = tirar('d20'); assert.ok(total >= 1 && total <= 20); }
+  assert.throws(() => tirar('process.exit()')); assert.throws(() => tirar('999d6'));
+});
+
+test('ficha: prohibidos, espacios, vida y objetos', () => {
+  const c = new Almacen(discoFalso()).crear('X');
+  c.prohibidos = ['Artífices', 'Bola de fuego'];
+  assert.throws(() => actualizarFicha(c, { nombre: 'A', clase: 'Artífice' }), /prohibido/);
+  assert.equal(c.personaje.nombre, '');
+  assert.equal(estaProhibido(c, 'Mago'), null);
+  actualizarFicha(c, { clase: 'Mago', nivel: 99, vida: { actual: 50, max: 20 }, hechizos: [{ nombre: 'Escudo', nivel: 1 }, { nombre: 'Luz', nivel: 0 }], espacios: [{ nivel: 1, max: 1, usados: 0 }] });
+  assert.equal(c.personaje.nivel, 20); assert.equal(c.personaje.vida.actual, 20);
+  lanzarHechizo(c, 'escudo'); assert.throws(() => lanzarHechizo(c, 'Escudo'), /No te quedan/);
+  lanzarHechizo(c, 'Luz'); assert.throws(() => lanzarHechizo(c, 'Deseo'), /No tenés/);
+  cambiarVida(c, -500); assert.equal(c.personaje.vida.actual, 0);
+  cambiarObjeto(c, 'Flecha', 2); assert.throws(() => cambiarObjeto(c, 'flecha', -3)); cambiarObjeto(c, 'flecha', -2); assert.equal(c.personaje.equipo.length, 0);
+});
+
+test('enlaces de Nivel20', () => {
+  assert.equal(urlPdf('https://nivel20.com/games/dnd-5/characters/12-ana?x=1'), 'https://nivel20.com/games/dnd-5/characters/12-ana/print.pdf');
+  for (const malo of ['http://localhost/games/a/characters/1', 'https://nivel20.com.malo.io/games/a/characters/1', 'hola']) assert.throws(() => urlPdf(malo));
+});
+
+// Gemini simulado a nivel HTTP: usa el mismo formato que la API.
+const res = (status, d) => ({ ok: status < 400, status, json: async () => d });
+const dice = (parts) => res(200, { candidates: [{ content: { role: 'model', parts } }] });
+
+function geminiFalso(guion) {
+  const pedidos = [];
+  const traer = async (url, op) => {
+    const cuerpo = op.body && JSON.parse(op.body);
+    pedidos.push({ url, cuerpo });
+    const forzado = guion.antes?.(url);
+    if (forzado) return forzado;
+    if (cuerpo.generationConfig.responseJsonSchema) return dice([{ text: JSON.stringify(guion.evaluar()) }]);
+    if (cuerpo.contents.length === 1 && guion.herramienta && cuerpo.tools) return dice([{ thought: true, text: 'pienso' }, { functionCall: { id: 'f1', ...guion.herramienta }, thoughtSignature: 'firma' }]);
+    return dice([{ thought: true, text: 'pienso' }, { text: guion.texto }]);
+  };
+  return { pedidos, ia: new Gemini('k', { traer }) };
+}
+
+async function montar(guion, tiempos = { espera: 60, esperaDirecta: 20, entreEvaluaciones: 0 }) {
+  const disco = discoFalso();
+  const { ia, pedidos } = geminiFalso(guion);
+  const dichos = [], avisos = [];
+  const c = await new Cerebro({ disco, ia, tiempos, emitir: (e, d) => { if (e === 'decir') dichos.push(d); if (e === 'aviso') avisos.push(d); } }).cargar();
+  await c.pedir('crear', { nombre: 'Prueba' });
+  await c.pedir('ficha', { cambios: { nombre: 'Kaelen' } });
+  await c.pedir('ajustes', { dm: 'Lucas' });
+  return { c, disco, pedidos, ia, dichos, avisos, get est() { return c.mesa.c; } };
+}
+
+test('partida: turno, iniciativa, pausa, reglas y persistencia', async () => {
+  let eva = { ganas: 1, regla: '', prohibe: [] };
+  const m = await montar({ evaluar: () => eva, texto: 'Me adelanto con la antorcha.', herramienta: { name: 'tirar_dado', args: { expresion: '1d20+3', motivo: 'Percepción' } } });
+  await m.c.pedir('oir', { texto: 'vas vos Kaelen', quien: 'Lucas' }); await dormir(150);
+  assert.deepEqual(m.dichos, ['Me adelanto con la antorcha.'], 'responde cuando lo llaman, sin leer su razonamiento');
+  assert.ok(m.est.registro.some((r) => /Percepción.*= \d+/.test(r.texto)));
+  const vuelta = m.pedidos.find((p) => p.cuerpo.contents.length === 3).cuerpo.contents;
+  assert.equal(vuelta[1].parts[1].thoughtSignature, 'firma'); assert.equal(vuelta[2].parts[0].functionResponse.id, 'f1');
+
+  await m.c.pedir('oir', { texto: 'pedimos unas pizzas' }); await dormir(150);
+  assert.equal(m.dichos.length, 1, 'no se mete en charlas ajenas');
+
+  eva = { ganas: 9, regla: '', prohibe: [] };
+  await m.c.pedir('oir', { texto: 'el puente empieza a caerse', quien: 'Lucas' }); await dormir(1700);
+  assert.equal(m.dichos.length, 2, 'toma la iniciativa');
+
+  await m.c.pedir('oir', { texto: 'Kaelen silencio' }); await m.c.pedir('oir', { texto: 'aparece un dragón', quien: 'Lucas' }); await dormir(150);
+  assert.equal(m.dichos.length, 2, 'en pausa no habla');
+
+  eva = { ganas: 0, regla: 'No se permiten artífices', prohibe: ['artífice'] };
+  await m.c.pedir('oir', { texto: 'nada de artífices', quien: 'Ana' }); await dormir(150);
+  assert.deepEqual(m.est.prohibidos, []); assert.equal(m.est.pendientes.length, 1);
+  await m.c.pedir('pendiente', { indice: 0, aceptar: false });
+  await m.c.pedir('oir', { texto: 'nada de artífices', quien: 'Lucas' }); await dormir(150);
+  assert.deepEqual(m.est.prohibidos, ['artífice']);
+  await assert.rejects(m.c.pedir('ficha', { cambios: { clase: 'Artífice' } }), /prohibido/);
+
+  await m.c.almacen.cola;
+  const releido = (await new Almacen(m.disco).cargar()).obtener(m.est.id);
+  assert.deepEqual(releido.prohibidos, ['artífice']); assert.equal(releido.personaje.nombre, 'Kaelen');
+});
+
+test('cupo agotado: cambia de modelo y avisa si no queda ninguno', async () => {
+  let agotados = ['gemini-3.8-flash'];
+  const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Voy.',
+    antes: (u) => (agotados.some((x) => u.includes(`${x}:`)) ? res(429, { error: { message: 'quota', details: [{ retryDelay: '30s' }] } }) : null) });
+  await m.c.pedir('turno'); await dormir(60);
+  assert.deepEqual(m.dichos, ['Voy.']); assert.match(m.pedidos.at(-1).url, /3\.6-flash/);
+  agotados = ['gemini'].concat(m.ia.modelos.jugador);
+  await m.c.pedir('turno'); await dormir(60);
+  assert.match(m.avisos.at(-1), /cupo gratuito/);
+  const antes = m.pedidos.length; await m.c.pedir('turno'); await dormir(60);
+  assert.equal(m.pedidos.length, antes, 'no insiste mientras espera el cupo');
+});
+
+test('las evaluaciones espontáneas se espacian, el turno directo no', async () => {
+  const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Voy.' }, { espera: 20, esperaDirecta: 10, entreEvaluaciones: 5000 });
+  await m.c.pedir('oir', { texto: 'uno' }); await dormir(80);
+  await m.c.pedir('oir', { texto: 'dos' }); await dormir(80);
+  assert.equal(m.pedidos.length, 1);
+  await m.c.pedir('oir', { texto: 'vas vos Kaelen' }); await dormir(80);
+  assert.equal(m.dichos.length, 1);
+  m.c.cerrar();
+});
+
+test('sesión larga: resume y conserva lo reciente', async () => {
+  const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Resumen de la aventura.' });
+  for (let i = 0; i < 170; i++) await m.c.pedir('oir', { texto: `frase ${i}`, quien: 'Lucas' });
+  await dormir(300);
+  assert.equal(m.est.resumen, 'Resumen de la aventura.');
+  assert.equal(m.est.registro.length, 70); assert.equal(m.est.registro.at(-1).texto, 'frase 169');
+});
+
+test('Nivel20: manda el PDF y arma la ficha; clave y modelos', async () => {
+  const m = await montar({ evaluar: () => ({}), texto: 'Traje a Raist.', herramienta: { name: 'editar_ficha', args: { nombre: 'Raist', clase: 'Mago' } } });
+  m.c.traer = async () => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.7 prueba').buffer });
+  assert.equal(await m.c.pedir('nivel20', { enlace: 'https://nivel20.com/games/dnd-5/characters/1-raist' }), 'Traje a Raist.');
+  assert.equal(atob(m.pedidos[0].cuerpo.contents[0].parts[0].inlineData.data), '%PDF-1.7 prueba'); assert.equal(m.est.personaje.nombre, 'Raist');
+
+  await assert.rejects(new Gemini('mala', { traer: async () => res(400, { error: { message: 'API key not valid' } }) }).comprobar(), /no aceptó esa clave/);
+  const g = new Gemini('k', { traer: async () => res(200, { models: [{ name: 'models/gemini-5.0-flash', supportedGenerationMethods: ['generateContent'] }] }) });
+  assert.deepEqual((await g.comprobar()).jugador, ['gemini-5.0-flash'], 'si Google retira los conocidos, usa el Flash que haya');
+});

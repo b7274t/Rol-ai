@@ -1,0 +1,44 @@
+export const fichaVacia = () => ({
+  nombre: '', apodos: [], especie: '', clase: '', subclase: '', nivel: 1, trasfondo: '', alineamiento: '',
+  personalidad: '',
+  caracteristicas: { fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
+  ca: 10, velocidad: 30, vida: { actual: 0, max: 0 },
+  competencias: [], ataques: [], rasgos: [],
+  hechizos: [], espacios: {}, equipo: [],
+});
+
+const campanaNueva = (nombre) => ({
+  id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, nombre, dm: 'DM', jugadores: [],
+  personaje: fichaVacia(), nivel20: '',
+  reglas: [], prohibidos: [], pendientes: [],
+  dados: 'virtual', iniciativa: 5, pausado: false,
+  resumen: '', recuerdos: [], registro: [], actualizado: Date.now(),
+});
+
+const PREFIJO = 'rol-ia:campana:';
+
+/** Guarda cada campaña en el celular. `disco` tiene la forma de AsyncStorage. */
+export class Almacen {
+  constructor(disco) { this.disco = disco; this.campanas = new Map(); this.cola = Promise.resolve(); }
+  async cargar() {
+    const claves = (await this.disco.getAllKeys()).filter((k) => k.startsWith(PREFIJO));
+    for (const k of claves) {
+      try { const c = JSON.parse(await this.disco.getItem(k)); this.campanas.set(c.id, c); } catch (e) { console.warn('Campaña ilegible', k); }
+    }
+    return this;
+  }
+  crear(nombre) { const c = campanaNueva(nombre); this.guardar(c); return c; }
+  obtener(id) { return this.campanas.get(id); }
+  lista() {
+    return [...this.campanas.values()].sort((a, b) => b.actualizado - a.actualizado)
+      .map((c) => ({ id: c.id, nombre: c.nombre, personaje: c.personaje.nombre }));
+  }
+  /** Las escrituras van en fila, así una vieja nunca pisa a una nueva. */
+  guardar(c) {
+    c.actualizado = Date.now();
+    this.campanas.set(c.id, c);
+    const foto = JSON.stringify(c);
+    this.cola = this.cola.then(() => this.disco.setItem(PREFIJO + c.id, foto)).catch((e) => console.warn('No se pudo guardar:', e.message));
+    return this.cola;
+  }
+}
