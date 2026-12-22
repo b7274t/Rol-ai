@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - run: python3 herramientas/sin-portal-gradle.py
       - run: npm test
       - run: npx expo prebuild -p android --no-install
       - name: Compilar

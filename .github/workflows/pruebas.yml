@@ -26,6 +26,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - run: python3 herramientas/sin-portal-gradle.py
       - name: Apuntar al Gemini de prueba
         run: sed -i "s#https://generativelanguage.googleapis.com/v1beta#http://10.0.2.2:8080/v1beta#" src/cerebro/gemini.js
       - run: npx expo prebuild -p android --no-install
