@@ -9,6 +9,7 @@ export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar, pestanas }) 
   const [enlace, setEnlace] = useState(c.nivel20);
   const [cambiar, setCambiar] = useState(!c.nivel20);
   const [intento, setIntento] = useState(0);
+  const [cargando, setCargando] = useState(true);
   const web = useRef(null);
   const puedeVolver = useRef(false);
 
@@ -51,15 +52,17 @@ export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar, pestanas }) 
       </View>
       <View style={{ flex: 1, backgroundColor: C.panel }}>
         <WebView key={`${c.nivel20}${intento}`} ref={web} source={{ uri: c.nivel20 }} style={{ flex: 1, backgroundColor: C.panel }}
-          originWhitelist={['https://*']} setSupportMultipleWindows={false} startInLoadingState
+          originWhitelist={['https://*']} setSupportMultipleWindows={false}
+          onLoadStart={() => setCargando(true)} onLoadEnd={() => setCargando(false)}
+          onLoadProgress={({ nativeEvent }) => { if (nativeEvent.progress >= 0.5) setCargando(false); }}
           onNavigationStateChange={(n) => { puedeVolver.current = n.canGoBack; }}
-          renderLoading={() => <View style={s.centro}><ActivityIndicator size="large" color={C.acento} /></View>}
           renderError={() => (
             <View style={s.centro}>
               <Text style={[e.texto, { textAlign: 'center' }]}>No pude abrir Nivel20. Revisá la conexión.</Text>
               <Boton titulo="Reintentar" alTocar={() => setIntento(intento + 1)} />
             </View>
           )} />
+        {cargando ? <View pointerEvents="none" style={s.centro}><ActivityIndicator size="large" color={C.acento} /></View> : null}
       </View>
       <View style={[e.fila, { padding: 12 }]}>
         <Boton estilo={{ flex: 1 }} titulo="Actualizar" ocupado={ocupado} alTocar={alActualizar} />

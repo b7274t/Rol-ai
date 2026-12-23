@@ -27,6 +27,7 @@ appId: com.damico.rolia
 - tapOn: "En Nivel20"
 - extendedWaitUntil: { visible: "Abrir en el navegador", timeout: 10000 }
 - extendedWaitUntil: { visible: "(?i).*gimli.*", timeout: 45000 }
+- extendedWaitUntil: { visible: "nada con este texto", timeout: 12000, optional: true }
 - takeScreenshot: 05c-web
 - tapOn: "En la app"
 - tapOn: "Mesa"
