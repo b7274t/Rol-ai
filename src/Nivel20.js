@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import { Boton, Entrada, Seccion, e } from './ui';
+import { C } from './tema';
+
+/** La página del personaje en Nivel20, dentro de la app. Si es privado, se puede iniciar sesión ahí mismo. */
+export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar }) {
+  const [enlace, setEnlace] = useState(c.nivel20);
+  const [cambiar, setCambiar] = useState(!c.nivel20);
+  const [intento, setIntento] = useState(0);
+  const web = useRef(null);
+  const puedeVolver = useRef(false);
+
+  // El botón Atrás del celular vuelve dentro de la página antes de salir de la app.
+  useEffect(() => {
+    const s = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!puedeVolver.current) return false;
+      web.current?.goBack();
+      return true;
+    });
+    return () => s.remove();
+  }, []);
+
+  const guardar = async () => {
+    try { await pedir('ajustes', { nivel20: enlace }); setCambiar(false); } catch (x) { alAviso(x.message); }
+  };
+
+  if (cambiar) {
+    return (
+      <ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
+        <Seccion titulo="Enlace de tu personaje" nota="Abrí el personaje en Nivel20, copiá la dirección y pegala acá. Sirve también si es privado.">
+          <Entrada accessibilityLabel="Dirección del personaje" value={enlace} onChangeText={setEnlace} placeholder="https://nivel20.com/games/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+          <Boton titulo="Guardar enlace" tipo="principal" desactivado={!enlace.trim()} alTocar={guardar} />
+          {c.nivel20 ? <Boton titulo="Cancelar" alTocar={() => { setEnlace(c.nivel20); setCambiar(false); }} /> : null}
+        </Seccion>
+      </ScrollView>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: C.panel }}>
+        <WebView key={`${c.nivel20}${intento}`} ref={web} source={{ uri: c.nivel20 }} style={{ flex: 1, backgroundColor: C.panel }}
+          originWhitelist={['https://*']} setSupportMultipleWindows={false} startInLoadingState
+          onNavigationStateChange={(n) => { puedeVolver.current = n.canGoBack; }}
+          renderLoading={() => <View style={s.centro}><ActivityIndicator size="large" color={C.acento} /></View>}
+          renderError={() => (
+            <View style={s.centro}>
+              <Text style={[e.texto, { textAlign: 'center' }]}>No pude abrir Nivel20. Revisá la conexión.</Text>
+              <Boton titulo="Reintentar" alTocar={() => setIntento(intento + 1)} />
+            </View>
+          )} />
+      </View>
+      <View style={{ padding: 12, gap: 10 }}>
+        <Boton titulo="Abrir en el navegador" tipo="principal" alTocar={() => Linking.openURL(c.nivel20).catch((x) => alAviso(x.message))} />
+        <View style={e.fila}>
+          <Boton estilo={{ flex: 1 }} titulo="Actualizar ficha" ocupado={ocupado} alTocar={alActualizar} />
+          <Boton estilo={{ flex: 1 }} titulo="Cambiar enlace" desactivado={ocupado} alTocar={() => setCambiar(true)} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  centro: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: C.panel },
+});

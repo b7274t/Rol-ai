@@ -2,7 +2,7 @@
 import { Almacen } from './estado.js';
 import { Mesa } from './mesa.js';
 import { Jugador } from './jugador.js';
-import { bajarPdf } from './nivel20.js';
+import { bajarPdf, urlPersonaje } from './nivel20.js';
 import { actualizarFicha } from './ficha.js';
 
 const corto = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -43,6 +43,7 @@ export class Cerebro {
       case 'turno': return mesa.darTurno();
       case 'ajustes':
         if (d.nombre !== undefined) c.nombre = corto(d.nombre, 80) || c.nombre;
+        if (d.nivel20 !== undefined) c.nivel20 = d.nivel20 ? urlPersonaje(d.nivel20) : '';
         if (d.dm !== undefined) c.dm = corto(d.dm, 40) || 'DM';
         if (d.jugadores) c.jugadores = listaCorta(d.jugadores);
         if (d.reglas) c.reglas = listaCorta(d.reglas);
@@ -63,8 +64,9 @@ export class Cerebro {
         return mensaje;
       }
       case 'nivel20': {
+        // El enlace se guarda antes de bajar el PDF: si el personaje es privado, igual sirve para verlo.
+        if (!d.pdf) { c.nivel20 = urlPersonaje(d.enlace); mesa.publicar(); }
         const pdf = d.pdf ?? await bajarPdf(d.enlace, this.traer);
-        if (!d.pdf) c.nivel20 = corto(d.enlace, 300);
         const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si no trae personalidad, creale una acorde a su historia.', pdf);
         mesa.publicar();
         return mensaje;

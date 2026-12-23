@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { Boton, Campo, Chip, Entrada, Seccion, e } from './ui';
+import { Nivel20 } from './Nivel20';
 import { C, F } from './tema';
 
 const NOMBRES = { fue: 'Fue', des: 'Des', con: 'Con', int: 'Int', sab: 'Sab', car: 'Car' };
@@ -14,6 +15,7 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
   const [enlace, setEnlace] = useState(c.nivel20);
   const [pedido, setPedido] = useState('');
   const [ocupado, setOcupado] = useState('');
+  const [verWeb, setVerWeb] = useState(false);
 
   const trabajar = async (cual, evento, datos) => {
     setOcupado(cual);
@@ -28,11 +30,25 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
   };
   const guardar = (cambios) => mandar('ficha', { cambios });
   const espacios = Object.entries(pj.espacios);
+  const pestanas = (
+    <View style={[e.fila, { paddingHorizontal: 16, paddingVertical: 10 }]}>
+      <Chip titulo="En la app" activo={!verWeb} alTocar={() => setVerWeb(false)} />
+      <Chip titulo="En Nivel20" activo={verWeb} alTocar={() => setVerWeb(true)} />
+    </View>
+  );
+  if (verWeb) return <View style={{ flex: 1 }}>{pestanas}<Nivel20 {...{ c, pedir, alAviso }} ocupado={!!ocupado} alActualizar={() => trabajar('nivel20', 'nivel20', { enlace: c.nivel20 })} /></View>;
 
   return (
-    <ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1 }}>
+    {pestanas}
+    <ScrollView contentContainerStyle={[e.hoja, { paddingTop: 6 }]} keyboardShouldPersistTaps="handled">
       {pj.nombre ? (
         <Seccion titulo={pj.nombre} nota={[pj.especie, [pj.clase, pj.subclase && `(${pj.subclase})`].filter(Boolean).join(' '), `nivel ${pj.nivel}`].filter(Boolean).join(' · ')}>
+          {c.nivel20 ? (
+            <Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => Linking.openURL(c.nivel20).catch((x) => alAviso(x.message))}>
+              <Text style={{ color: C.acento, fontSize: 16, fontFamily: F.titulo, textDecorationLine: 'underline' }}>Abrir su ficha en Nivel20</Text>
+            </Pressable>
+          ) : null}
           <View style={s.grilla}>
             {Object.entries(pj.caracteristicas).map(([k, v]) => (
               <View key={k} style={s.celda}><Text style={e.rotulo}>{NOMBRES[k]}</Text><Text style={s.mod}>{mod(v)}</Text><Text style={e.rotulo}>{v}</Text></View>
@@ -79,6 +95,7 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
         </>
       ) : null}
     </ScrollView>
+    </View>
   );
 }
 

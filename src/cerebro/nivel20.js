@@ -1,5 +1,7 @@
 // Lee la ficha desde el PDF público de Nivel20. Solo lectura: nunca escribe en la cuenta.
-export function urlPdf(enlace) {
+
+/** Dirección limpia de la página del personaje, a partir de lo que se haya pegado. */
+export function urlPersonaje(enlace) {
   let u;
   try { const t = (String(enlace).match(/(https?:\/\/)?(www\.)?nivel20\.com\S*/) ?? [''])[0]; u = new URL(/^http/.test(t) ? t : `https://${t}`); } catch { throw new Error('Pegá el enlace completo del personaje en Nivel20.'); }
   // Hay tres formas: /games/dnd-5/characters/1-x, /campaigns/2-y/characters/1-x y /games/dnd-5/campaigns/2-y/characters/1-x
@@ -7,8 +9,10 @@ export function urlPdf(enlace) {
   if (!/^(www\.)?nivel20\.com$/.test(u.hostname) || !m) {
     throw new Error('Ese enlace no es de un personaje. Abrí tu personaje en Nivel20 y copiá la dirección: tiene que contener /characters/.');
   }
-  return `https://nivel20.com${m[1]}/print.pdf`;
+  return `https://nivel20.com${m[1]}`;
 }
+
+export const urlPdf = (enlace) => `${urlPersonaje(enlace)}/print.pdf`;
 
 /** Devuelve el PDF en base64. */
 export async function bajarPdf(enlace, traer = (...a) => fetch(...a)) {

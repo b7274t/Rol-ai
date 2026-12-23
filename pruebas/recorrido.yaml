@@ -23,6 +23,12 @@ appId: com.damico.rolia
 - tapOn: "Traer ficha"
 - extendedWaitUntil: { visible: "Ficha guardada.*|Nivel20 no.*|.*error.*", timeout: 60000 }
 - takeScreenshot: 05-nivel20
+- assertVisible: "Abrir su ficha en Nivel20"
+- tapOn: "En Nivel20"
+- extendedWaitUntil: { visible: "Abrir en el navegador", timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 15000 }
+- takeScreenshot: 05c-web
+- tapOn: "En la app"
 - tapOn: "Mesa"
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 05b-orbe
@@ -41,6 +47,9 @@ appId: com.damico.rolia
 - tapOn: { text: "(?i)while using the app|mientras.*app.*", optional: true }
 - waitForAnimationToEnd: { timeout: 8000 }
 - takeScreenshot: 09-escuchando
+- tapOn: "Te toca"
+- extendedWaitUntil: { visible: "Sigilo", timeout: 15000 }
+- takeScreenshot: 09b-dado
 - tapOn: "Campaña"
 - takeScreenshot: 10-campana
 - stopApp

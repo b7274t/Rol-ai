@@ -174,6 +174,11 @@ test('Nivel20: manda el PDF y arma la ficha; clave y modelos', async () => {
   m.c.traer = async () => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.7 prueba').buffer });
   assert.equal(await m.c.pedir('nivel20', { enlace: 'https://nivel20.com/games/dnd-5/characters/1-raist' }), 'Ficha guardada: Raist, Mago, nivel 1.');
   assert.equal(m.pedidos.length, 1, 'el PDF se manda una sola vez');
+  assert.equal(m.est.nivel20, 'https://nivel20.com/games/dnd-5/characters/1-raist');
+  m.c.traer = async () => ({ ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('<html>').buffer });
+  await assert.rejects(m.c.pedir('nivel20', { enlace: 'nivel20.com/campaigns/2-b/characters/9-priv' }), /privado/);
+  assert.equal(m.est.nivel20, 'https://nivel20.com/campaigns/2-b/characters/9-priv', 'guarda el enlace aunque sea privado');
+  await assert.rejects(m.c.pedir('ajustes', { nivel20: 'https://otro.com/characters/1' }));
   assert.equal(atob(m.pedidos[0].cuerpo.contents[0].parts[0].inlineData.data), '%PDF-1.7 prueba'); assert.equal(m.est.personaje.nombre, 'Raist');
 
   await assert.rejects(new Gemini('mala', { traer: async () => res(400, { error: { message: 'API key not valid' } }) }).comprobar(), /no aceptó esa clave/);
