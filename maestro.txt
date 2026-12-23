@@ -1,0 +1,68 @@
+Anonymous analytics enabled. To opt out, set MAESTRO_CLI_NO_ANALYTICS environment variable to any value before running Maestro.
+
+Running on test
+ > Flow recorrido
+Launch app "com.damico.rolia" with clear state... COMPLETED
+Assert that "Activar la IA gratuita" is visible... COMPLETED
+Take screenshot 01-clave... COMPLETED
+Tap on "Clave de Gemini"... COMPLETED
+Input text prueba... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Empezar"... COMPLETED
+Assert that "Campaña nueva" is visible... COMPLETED
+Take screenshot 02-campanas... COMPLETED
+Tap on "Nombre de la campaña"... COMPLETED
+Input text Mina perdida... COMPLETED
+Take screenshot 03-teclado... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Crear campaña"... COMPLETED
+Assert that "Te toca" is visible... COMPLETED
+Tap on "Ficha"... COMPLETED
+Tap on "Enlace de Nivel20"... COMPLETED
+Input text https://nivel20.com/games/dnd-5/characters/1050659-gimli... COMPLETED
+Take screenshot 04-enlace... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Traer ficha"... COMPLETED
+Assert that "Ficha guardada.*|Nivel20 no.*|.*error.*" is visible... COMPLETED
+Take screenshot 05-nivel20... COMPLETED
+Assert that "Abrir su ficha en Nivel20" is visible... COMPLETED
+Tap on "En Nivel20"... COMPLETED
+Assert that "Abrir en el navegador" is visible... COMPLETED
+Assert that "(?i).*gimli.*" is visible... COMPLETED
+Assert that (Optional) "nada con este texto" is visible... WARNED
+
+
+ Warning: Assertion is false: "nada con este texto" is visible
+Take screenshot 05c-web... COMPLETED
+Tap on "En la app"... COMPLETED
+Tap on "Mesa"... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Take screenshot 05b-orbe... COMPLETED
+Tap on "Ver charla"... COMPLETED
+Tap on "Escribir a la mesa"... COMPLETED
+Input text vas vos Kaelen... COMPLETED
+Take screenshot 06-escribiendo... COMPLETED
+Tap on "Enviar"... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "Ver orbe"... COMPLETED
+Assert that "Avanzo pegado.*" is visible... COMPLETED
+Take screenshot 07-respuesta... COMPLETED
+Tap on "Escuchar la mesa"... COMPLETED
+Wait for animation to end within 4000 ms... COMPLETED
+Take screenshot 08-permiso... COMPLETED
+Tap on (Optional) "(?i)while using the app|mientras.*app.*"... WARNED
+
+
+ Warning: Element not found: Text matching regex: (?i)while using the app|mientras.*app.*
+Wait for animation to end within 8000 ms... COMPLETED
+Take screenshot 09-escuchando... COMPLETED
+Tap on "Te toca"... COMPLETED
+Assert that "Sigilo" is visible... COMPLETED
+Take screenshot 09b-dado... COMPLETED
+Tap on "Campaña"... COMPLETED
+Take screenshot 10-campana... COMPLETED
+Stop com.damico.rolia... COMPLETED
+Launch app "com.damico.rolia"... COMPLETED
+Assert that "Te toca" is visible... COMPLETED
+Take screenshot 11-reabierta... COMPLETED
+maestro=0
