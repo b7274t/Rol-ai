@@ -123,7 +123,7 @@ const s = StyleSheet.create({
   vidaMax: { color: C.tenue, fontSize: 15, fontFamily: F.cuerpo },
   barra: { width: 88, height: 4, borderRadius: 2, backgroundColor: C.borde },
   escena: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  tirada: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  tirada: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
   total: { color: C.texto, fontSize: 76, lineHeight: 84, fontFamily: F.titulo, textShadowColor: C.fondo, textShadowRadius: 18 },
   motivo: { color: C.texto, fontSize: 15, fontFamily: F.cuerpo, textAlign: 'center', maxWidth: 170, textShadowColor: C.fondo, textShadowRadius: 10 },
   leyenda: { minHeight: 132, paddingHorizontal: 24, paddingBottom: 10, alignItems: 'center', gap: 8 },
