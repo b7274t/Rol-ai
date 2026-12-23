@@ -36,7 +36,7 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
       <Chip titulo="En Nivel20" activo={verWeb} alTocar={() => setVerWeb(true)} />
     </View>
   );
-  if (verWeb) return <View style={{ flex: 1 }}>{pestanas}<Nivel20 {...{ c, pedir, alAviso }} ocupado={!!ocupado} alActualizar={() => trabajar('nivel20', 'nivel20', { enlace: c.nivel20 })} /></View>;
+  if (verWeb) return <Nivel20 {...{ c, pedir, alAviso, pestanas }} ocupado={!!ocupado} alActualizar={() => trabajar('nivel20', 'nivel20', { enlace: c.nivel20 })} />;
 
   return (
     <View style={{ flex: 1 }}>

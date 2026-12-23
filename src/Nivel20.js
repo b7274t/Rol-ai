@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Boton, Entrada, Seccion, e } from './ui';
-import { C } from './tema';
+import { C, F } from './tema';
 
 /** La página del personaje en Nivel20, dentro de la app. Si es privado, se puede iniciar sesión ahí mismo. */
-export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar }) {
+export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar, pestanas }) {
   const [enlace, setEnlace] = useState(c.nivel20);
   const [cambiar, setCambiar] = useState(!c.nivel20);
   const [intento, setIntento] = useState(0);
@@ -28,6 +28,8 @@ export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar }) {
 
   if (cambiar) {
     return (
+      <View style={{ flex: 1 }}>
+      {pestanas}
       <ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
         <Seccion titulo="Enlace de tu personaje" nota="Abrí el personaje en Nivel20, copiá la dirección y pegala acá. Sirve también si es privado.">
           <Entrada accessibilityLabel="Dirección del personaje" value={enlace} onChangeText={setEnlace} placeholder="https://nivel20.com/games/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
@@ -35,11 +37,18 @@ export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar }) {
           {c.nivel20 ? <Boton titulo="Cancelar" alTocar={() => { setEnlace(c.nivel20); setCambiar(false); }} /> : null}
         </Seccion>
       </ScrollView>
+      </View>
     );
   }
 
   return (
     <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16 }}>
+        {pestanas}
+        <Pressable accessibilityRole="button" disabled={ocupado} style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setCambiar(true)}>
+          <Text style={{ color: C.acento, fontSize: 15, fontFamily: F.titulo }}>Cambiar enlace</Text>
+        </Pressable>
+      </View>
       <View style={{ flex: 1, backgroundColor: C.panel }}>
         <WebView key={`${c.nivel20}${intento}`} ref={web} source={{ uri: c.nivel20 }} style={{ flex: 1, backgroundColor: C.panel }}
           originWhitelist={['https://*']} setSupportMultipleWindows={false} startInLoadingState
@@ -52,12 +61,9 @@ export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar }) {
             </View>
           )} />
       </View>
-      <View style={{ padding: 12, gap: 10 }}>
-        <Boton titulo="Abrir en el navegador" tipo="principal" alTocar={() => Linking.openURL(c.nivel20).catch((x) => alAviso(x.message))} />
-        <View style={e.fila}>
-          <Boton estilo={{ flex: 1 }} titulo="Actualizar ficha" ocupado={ocupado} alTocar={alActualizar} />
-          <Boton estilo={{ flex: 1 }} titulo="Cambiar enlace" desactivado={ocupado} alTocar={() => setCambiar(true)} />
-        </View>
+      <View style={[e.fila, { padding: 12 }]}>
+        <Boton estilo={{ flex: 1 }} titulo="Actualizar" ocupado={ocupado} alTocar={alActualizar} />
+        <Boton estilo={{ flex: 1.6 }} titulo="Abrir en el navegador" tipo="principal" alTocar={() => Linking.openURL(c.nivel20).catch((x) => alAviso(x.message))} />
       </View>
     </View>
   );
