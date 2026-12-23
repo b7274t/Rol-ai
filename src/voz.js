@@ -11,6 +11,7 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
   const [parcial, setParcial] = useState('');
   const [hablando, setHablando] = useState(false);
   const r = useRef({ encendido: false, enCola: 0, fallas: 0, timer: null, ultimoParcial: '' }).current;
+  const nivel = useRef(0); // 0 a 1: volumen del micrófono o golpe de cada palabra. Lo lee el orbe sin redibujar la pantalla.
   r.p = { activo, nombres, tono, alFrase, alParcial, alAviso, alDetener };
 
   const iniciar = useCallback(() => {
@@ -20,6 +21,7 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
     try {
       Oido.start({
         lang: 'es-AR', interimResults: true, maxAlternatives: 1, continuous: CONTINUO, addsPunctuation: CONTINUO,
+        volumeChangeEventOptions: { enabled: true, intervalMillis: 80 },
         contextualStrings: r.p.nombres, // ayuda a reconocer los nombres de fantasía
       });
     } catch (e) { r.encendido = false; r.fallas += 1; r.timer = setTimeout(iniciar, 3000); }
@@ -36,6 +38,7 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
     if (t.trim()) r.p.alFrase(t.trim());
   }, [r]);
 
+  useSpeechRecognitionEvent('volumechange', (ev) => { if (r.enCola === 0) nivel.current = Math.max(nivel.current, Math.min(1, Math.max(0, ev.value / 9))); });
   useSpeechRecognitionEvent('start', () => setOyendo(true));
   useSpeechRecognitionEvent('result', (ev) => {
     if (r.enCola > 0) return;
@@ -87,10 +90,10 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
     if (r.encendido) Oido.abort();
     let listo = false;
     const fin = () => { if (!listo) { listo = true; terminar(); } };
-    Speech.speak(texto, { language: 'es-AR', pitch: r.p.tono, onDone: fin, onStopped: fin, onError: fin });
+    Speech.speak(texto, { language: 'es-AR', pitch: r.p.tono, onBoundary: () => { nivel.current = 1; }, onDone: fin, onStopped: fin, onError: fin });
   }, [r, terminar]);
 
   const callar = useCallback(() => { Speech.stop(); r.enCola = 0; setHablando(false); reintentar(); }, [r, reintentar]);
 
-  return { oyendo, parcial, hablando, hablar, callar };
+  return { nivel, oyendo, parcial, hablando, hablar, callar };
 }

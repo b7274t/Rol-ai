@@ -24,11 +24,15 @@ appId: com.damico.rolia
 - extendedWaitUntil: { visible: "Ficha guardada.*|Nivel20 no.*|.*error.*", timeout: 60000 }
 - takeScreenshot: 05-nivel20
 - tapOn: "Mesa"
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 05b-orbe
+- tapOn: "Ver charla"
 - tapOn: "Escribir a la mesa"
 - inputText: "vas vos Kaelen"
 - takeScreenshot: 06-escribiendo
 - tapOn: "Enviar"
 - hideKeyboard
+- tapOn: "Ver orbe"
 - extendedWaitUntil: { visible: "Avanzo pegado.*", timeout: 30000 }
 - takeScreenshot: 07-respuesta
 - tapOn: "Escuchar la mesa"

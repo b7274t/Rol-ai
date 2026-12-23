@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { C } from './tema';
+import { C, F } from './tema';
 
 export function Boton({ titulo, alTocar, tipo = 'normal', ocupado, desactivado, estilo }) {
   const principal = tipo === 'principal';
-  const color = principal ? C.sobreBronce : tipo === 'peligro' ? C.rojo : C.texto;
+  const color = principal ? C.sobreAcento : tipo === 'peligro' ? C.rojo : C.texto;
   return (
     <Pressable accessibilityRole="button" disabled={ocupado || desactivado} onPress={alTocar}
       style={({ pressed }) => [e.boton, principal && e.principal, (pressed || desactivado) && { opacity: 0.55 }, estilo]}>
@@ -16,7 +16,7 @@ export function Boton({ titulo, alTocar, tipo = 'normal', ocupado, desactivado, 
 export function Chip({ titulo, activo, alTocar }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: !!activo }} onPress={alTocar} style={[e.chip, activo && e.principal]}>
-      <Text style={{ color: activo ? C.sobreBronce : C.texto, fontSize: 15 }}>{titulo}</Text>
+      <Text style={{ color: activo ? C.sobreAcento : C.texto, fontSize: 15, fontFamily: F.cuerpo }}>{titulo}</Text>
     </Pressable>
   );
 }
@@ -69,12 +69,12 @@ export function ListaEditable({ items, alCambiar, ejemplo }) {
 }
 
 export const e = StyleSheet.create({
-  boton: { minHeight: 48, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: C.borde, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
-  principal: { backgroundColor: C.bronce, borderColor: C.bronce },
-  botonTexto: { fontSize: 16, fontWeight: '600' },
+  boton: { minHeight: 48, paddingHorizontal: 16, borderRadius: 24, borderWidth: 1, borderColor: C.borde, alignItems: 'center', justifyContent: 'center', backgroundColor: C.panel },
+  principal: { backgroundColor: C.acento, borderColor: C.acento },
+  botonTexto: { fontSize: 16, fontFamily: F.titulo },
   chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: C.borde, justifyContent: 'center' },
   seccion: { gap: 10, paddingBottom: 24 },
-  titulo: { color: C.texto, fontSize: 20, fontFamily: 'serif', fontWeight: '700' },
+  titulo: { color: C.texto, fontSize: 21, fontFamily: F.titulo },
   nota: { color: C.tenue, fontSize: 14, lineHeight: 20 },
   rotulo: { color: C.tenue, fontSize: 14 },
   texto: { color: C.texto, fontSize: 16, lineHeight: 23 },

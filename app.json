@@ -6,12 +6,12 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#14201c",
+    "backgroundColor": "#07161c",
     "android": {
       "package": "com.damico.rolia",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#14201c",
+        "backgroundColor": "#07161c",
         "foregroundImage": "./assets/icono-frente.png"
       }
     },
@@ -27,7 +27,8 @@
           ]
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-font"
     ]
   }
 }

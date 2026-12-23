@@ -1,4 +1,5 @@
 export const C = {
-  fondo: '#14201c', panel: '#1e2d27', borde: '#34483f', texto: '#f2ecdc', tenue: '#a9b8ae',
-  bronce: '#dba94a', sobreBronce: '#1b1608', rojo: '#e2735a', verde: '#7fc29b',
+  fondo: '#07161c', panel: '#0f262e', borde: '#234550', texto: '#e8f3f0', tenue: '#93b2b5',
+  acento: '#6fe3d2', sobreAcento: '#04211f', rojo: '#ff8472', ambar: '#ffbe6b', violeta: '#a99bff',
 };
+export const F = { titulo: 'ChakraPetch_600SemiBold', cuerpo: 'ChakraPetch_500Medium' };

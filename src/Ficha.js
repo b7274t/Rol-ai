@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { Boton, Campo, Chip, Entrada, Seccion, e } from './ui';
-import { C } from './tema';
+import { C, F } from './tema';
 
 const NOMBRES = { fue: 'Fue', des: 'Des', con: 'Con', int: 'Int', sab: 'Sab', car: 'Car' };
 const conSigno = (n) => (n >= 0 ? `+${n}` : `${n}`);
@@ -87,5 +87,5 @@ const Lista = ({ titulo, items }) => (items.length ? <Seccion titulo={titulo}>{i
 const s = StyleSheet.create({
   grilla: { flexDirection: 'row', gap: 6 },
   celda: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: C.panel },
-  mod: { color: C.texto, fontSize: 20, fontWeight: '700' },
+  mod: { color: C.texto, fontSize: 21, fontFamily: F.titulo },
 });
