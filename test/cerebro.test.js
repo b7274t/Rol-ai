@@ -402,6 +402,7 @@ test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', asy
   await decir('Kaelen, pegale', { va: [dado, dado, FIN], luego: [...di('Le pego.'), FIN] }); assert.equal(tiradas(), 1, 'si pide dos veces lo mismo, vale una');
   const largo = 'Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete dieciocho diecinueve veinte.';
   await decir('Kaelen, contá', { va: [...di(largo), ...di(' Y sigo de largo.'), FIN] }); assert.equal(ultimo(), largo, 'no monologa');
+  const [corte] = await decir('Kaelen, hablame', { va: di('Empiezo y no termino') }, 30); assert.ok(m.c.mesa.ocupado); corte.callar(); await dormir(5); assert.ok(!m.c.mesa.ocupado, 'si la cortan, la mesa sigue');
   const van = escenas.length;
   assert.deepEqual(await decir('Kaelen, qué ves', { va: usa('tirar_dado', { expresion: '1d2+6', motivo: 'Arcanos' }), luego: [FIN] }, 250), ['Escribo.'], 'si no dice nada, prueba otra vez y contesta por escrito'); assert.equal(escenas.length, van + 2);
   const { cuerpo } = m.pedidos.at(-1); assert.match(cuerpo.contents[0].parts[0].text, /Ya usaste herramientas.*\n.*= [78]/); assert.equal(cuerpo.tools, undefined, 'sin repetir la tirada');
