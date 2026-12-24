@@ -126,7 +126,7 @@ export class Vivo extends Locutor {
           texto: (t) => {
             // Se corta si se pone a leer código, o si ya cerró una idea y sigue de largo.
             if (/[{}<>]|\p{L}_\p{L}/u.test(t) || (dicho.texto.split(/\s+/).length >= LARGO && /[.!?…]\W*$/.test(dicho.texto))) { fin(); return; }
-            dicho.texto = (dicho.texto + t.replace(/[*_]+/g, '')).replace(/\s+/g, ' ').trimStart().replace(/([.!?…])(?=[\p{L}¡¿])/gu, '$1 ');
+            dicho.texto = (dicho.texto + t.replace(/[*_]+/g, '')).replace(/\s+/g, ' ').trimStart();
             dicho.alTexto(dicho.texto);
           },
           sonido: (x) => {
@@ -139,6 +139,7 @@ export class Vivo extends Locutor {
             const functionResponses = await usar(llamadas, dicho.texto);
             if (this.actual !== yo) return;
             if (!functionResponses) { yo.paso = true; fin(); return; }
+            dicho.texto &&= `${dicho.texto} `; // lo que sigue es otra frase
             this.ws.send(JSON.stringify({ toolResponse: { functionResponses } })); vigilar();
           },
           completo: () => { if (pendiente) pendiente = false; else fin(); }, // pedir una herramienta también cierra un turno

@@ -397,7 +397,7 @@ test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', asy
   await decir('Kaelen, seguí', { va: [...di('Abro la puerta.'), ...di(' tirar_dado{'), ...di('expresion'), FIN] }); assert.equal(ultimo(), 'Abro la puerta.', 'se corta si se pone a leer código');
 
   await decir('Kaelen, prendé algo', { va: [...di('Prendo la antorcha.'), ...usa('recordar', { hecho: 'x' })], luego: [...di('Prendo la antorcha.'), FIN] }); assert.equal(ultimo(), 'Prendo la antorcha.', 'si ya lo contó, no lo repite');
-  await decir('Kaelen, tapate', { va: [...di('Me cubro con'), ...usa('recordar', { hecho: 'y' })], luego: [...di(' la capa.'), FIN] }); assert.equal(ultimo(), 'Me cubro con la capa.', 'pero no corta una frase por la mitad');
+  await decir('Kaelen, tapate', { va: [...di('Me cubro con'), ...usa('recordar', { hecho: 'y' })], luego: [...di('la capa.'), FIN] }); assert.equal(ultimo(), 'Me cubro con la capa.', 'pero no corta una frase por la mitad');
   const dado = usa('tirar_dado', { expresion: '1d20', motivo: 'Ataque' })[0], tiradas = () => m.est.registro.filter((r) => /^Ataque: /.test(r.texto)).length;
   await decir('Kaelen, pegale', { va: [dado, dado, FIN], luego: [...di('Le pego.'), FIN] }); assert.equal(tiradas(), 1, 'si pide dos veces lo mismo, vale una');
   const largo = 'Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete dieciocho diecinueve veinte.';
