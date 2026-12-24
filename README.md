@@ -63,3 +63,4 @@ Esta obra incluye materiales extraídos del Documento de referencia del sistema 
 - Lectura de libros: `src/cerebro/libros.js`
 - Modelos de IA: `src/cerebro/gemini.js`
 - Pruebas: `npm test`
+- Partidas simuladas, con voces y medidas: `npm run simular` ([guía](pruebas/simulador/LEEME.md))
