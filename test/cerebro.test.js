@@ -328,7 +328,7 @@ test('un "te toca" repetido mientras juega su turno no le da otro', async () => 
 
 test('el turno de otro no gasta pedidos y corta la charla con el personaje', async () => {
   const otros = ['Ana', 'Tormund'], es = (t) => turnoDeOtro(t, ['Kaelen'], otros);
-  assert.ok(es('Tormund, vas vos')); assert.ok(es('Bueno, seguimos. Tormund, el guardia te corta el paso, ¿qué hacés?'));
+  assert.ok(es('Tormund, vas vos')); assert.ok(es('Tormund Pasgós'), 'como lo entiende el micrófono'); assert.ok(es('Bueno, seguimos. Tormund, el guardia te corta el paso, ¿qué hacés?'));
   for (const t of ['Yo saqué dieciocho', 'Saqué catorce.', 'Yo ocho, un desastre.', 'uh saqué un 3']) assert.ok(cantaTirada(t, ['Kaelen']), t);
   for (const t of ['Sacaste quince', 'Saqué quince para Kaelen', 'Yo dos veces te lo dije, ¿no?', 'Yo digo que vayamos', 'Saqué ocho de daño al orco']) assert.ok(!cantaTirada(t, ['Kaelen']), t);
   for (const t of ['Tormund te pregunta qué pensás', 'Tormund, ayudá a Kaelen, ¿qué hacés?', 'Tormund abre la puerta', '¿Qué hacen?']) assert.ok(!es(t), t);
@@ -348,6 +348,15 @@ test('dice la tirada sin otro pedido, si la frase trae el lugar del número', as
   const actuar = (a) => { n = 0; args = { motivo: 'Percepción', decir: 'HAGO: Miro.\nJUEGO: Saqué {total}.', ...a }; return m.c.jugador.actuar(m.est, { modo: 'directo', alUsar: (_, t) => m.est.registro.push({ quien: 'Sistema', texto: t, tipo: 'sistema' }) }); };
   assert.match(await actuar({ expresion: '1d4+12' }), /^Miro\. Saqué 1[3-6]\.$/); assert.equal(n, 1);
   assert.equal(await actuar({ expresion: '1d4+12', decir: 'JUEGO: Tiro.' }), '¡Crítico!'); assert.equal(n, 2);
+  m.c.cerrar();
+});
+
+test('un golpe no se descuenta dos veces', async () => {
+  const m = await montar({ evaluar: () => ({}), texto: '' }), usar = (cantidad) => { const t = m.c.jugador.usar(m.est, 'cambiar_vida', { cantidad }); m.est.registro.push({ t: 0, quien: 'Sistema', texto: t, tipo: 'sistema' }); }, oye = (texto) => m.est.registro.push({ quien: 'Lucas', texto, tipo: 'mesa' });
+  m.est.personaje.vida = { actual: 17, max: 17, temporales: 0 };
+  oye('te muerde, son cinco de daño'); usar(-5); oye('Tormund, vas vos'); assert.throws(() => usar(-5), /ya lo aplicaste/); assert.equal(m.est.personaje.vida.actual, 12);
+  oye('otra te clava tres más'); usar(-3); m.est.registro.push({ quien: 'Sistema', texto: 'Curar: 1d8 [4] = 4', tipo: 'sistema' }); usar(4); assert.equal(m.est.personaje.vida.actual, 13);
+  assert.equal(detectarComando('Glumas, es la primera, ¿qué haces', ['Bruma']), 'quizas');
   m.c.cerrar();
 });
 
@@ -389,6 +398,10 @@ test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', asy
 
   await decir('Kaelen, prendé algo', { va: [...di('Prendo la antorcha.'), ...usa('recordar', { hecho: 'x' })], luego: [...di('Prendo la antorcha.'), FIN] }); assert.equal(ultimo(), 'Prendo la antorcha.', 'si ya lo contó, no lo repite');
   await decir('Kaelen, tapate', { va: [...di('Me cubro con'), ...usa('recordar', { hecho: 'y' })], luego: [...di(' la capa.'), FIN] }); assert.equal(ultimo(), 'Me cubro con la capa.', 'pero no corta una frase por la mitad');
+  const dado = usa('tirar_dado', { expresion: '1d20', motivo: 'Ataque' })[0], tiradas = () => m.est.registro.filter((r) => /^Ataque: /.test(r.texto)).length;
+  await decir('Kaelen, pegale', { va: [dado, dado, FIN], luego: [...di('Le pego.'), FIN] }); assert.equal(tiradas(), 1, 'si pide dos veces lo mismo, vale una');
+  const largo = 'Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete dieciocho diecinueve veinte.';
+  await decir('Kaelen, contá', { va: [...di(largo), ...di(' Y sigo de largo.'), FIN] }); assert.equal(ultimo(), largo, 'no monologa');
   const van = escenas.length;
   assert.deepEqual(await decir('Kaelen, qué ves', { va: usa('tirar_dado', { expresion: '1d2+6', motivo: 'Arcanos' }), luego: [FIN] }, 250), ['Escribo.'], 'si no dice nada, prueba otra vez y contesta por escrito'); assert.equal(escenas.length, van + 2);
   const { cuerpo } = m.pedidos.at(-1); assert.match(cuerpo.contents[0].parts[0].text, /Ya usaste herramientas.*\n.*= [78]/); assert.equal(cuerpo.tools, undefined, 'sin repetir la tirada');

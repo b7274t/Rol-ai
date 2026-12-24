@@ -87,7 +87,7 @@ export class Mesa {
       if (this.nuevos.length) this.programar(); else this.desde = 0;
       return this.vigilarHueco();
     }
-    if (comando === 'quizas' || (this.ultimaVoz > this.ajeno && Date.now() - this.ultimaVoz < CHARLA) || PARA_TODOS.test(normalizar(texto)) || texto.includes('?')) this.urgente = true;
+    if (comando === 'quizas' || (this.ultimaVoz > this.ajeno && Date.now() - this.ultimaVoz < CHARLA) || PARA_TODOS.test(normalizar(texto)) || /[?¿]/.test(texto)) this.urgente = true;
     this.publicar();
     this.programar();
     this.vigilarHueco();

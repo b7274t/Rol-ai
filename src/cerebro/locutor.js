@@ -6,6 +6,7 @@ import { direccion, lectura, vozDe } from './voces.js';
 const DIRECCION = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const MODELO = 'gemini-4-live'; // sin límite diario en el plan gratuito; sí 65.000 tokens por minuto
 const FRASES = 12; // cada frase queda en la memoria de la conexión y gasta cupo: cada tanto se empieza otra
+const LARGO = 20; // palabras: largo aburre
 
 const perfilDe = (pj, system, herramientas) => JSON.stringify({ setup: { model: `models/${MODELO}`, systemInstruction: { parts: [{ text: system }] },
   ...(herramientas && { tools: [{ functionDeclarations: herramientas }], outputAudioTranscription: {} }),
@@ -118,8 +119,9 @@ export class Vivo extends Locutor {
         const yo = {
           fin,
           texto: (t) => {
-            if (/[{}<>]|\p{L}_\p{L}/u.test(t)) { fin(); return; } // se puso a leer código
-            dicho.texto = (dicho.texto + t.replace(/[*_]+/g, '')).trimStart();
+            // Se corta si se pone a leer código, o si ya cerró una idea y sigue de largo.
+            if (/[{}<>]|\p{L}_\p{L}/u.test(t) || (dicho.texto.split(/\s+/).length >= LARGO && /[.!?…]\W*$/.test(dicho.texto))) { fin(); return; }
+            dicho.texto = (dicho.texto + t.replace(/[*_]+/g, '')).replace(/\s+/g, ' ').trimStart().replace(/([.!?…])(?=[\p{L}¡¿])/gu, '$1 ');
             dicho.alTexto(dicho.texto);
           },
           sonido: (x) => {

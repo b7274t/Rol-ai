@@ -23,8 +23,8 @@ function parecido(palabra, nombre) {
   return margen > 0 && palabra[0] === nombre[0] && distancia(palabra, nombre) <= margen;
 }
 
-// Cómo suena una palabra: el micrófono confunde "Bruma" con "gruma", "pluma" o "guluma".
-const sonido = (p) => p.replace(/h/g, '').replace(/qu(?=[ei])|c(?=[aou])|g(?=[aourl])|q/g, 'k').replace(/c(?=[ei])|z|x/g, 's').replace(/ll/g, 'y').replace(/[bvf]/g, 'p').replace(/d/g, 't').replace(/r+/g, 'l').replace(/[nñ]/g, 'm').replace(/(.)\1/g, '$1');
+// Cómo suena una palabra: el micrófono confunde "Bruma" con "gruma", "plumas" o "guluma".
+const sonido = (p) => p.replace(/h/g, '').replace(/qu(?=[ei])|c(?=[aou])|g(?=[aourl])|q/g, 'k').replace(/c(?=[ei])|z|x/g, 's').replace(/ll/g, 'y').replace(/[bvf]/g, 'p').replace(/d/g, 't').replace(/r+/g, 'l').replace(/[nñ]/g, 'm').replace(/(.)\1/g, '$1').replace(/s$/, '');
 function suena(palabra, nombre) {
   const a = sonido(palabra), b = sonido(nombre);
   return b.length >= 4 && Math.abs(a.length - b.length) <= 1 && a.slice(-2) === b.slice(-2) && distancia(a, b) <= (b.length >= 5 ? 2 : 1);
@@ -45,7 +45,7 @@ const PAUSA = /\b(callate|pausa|no hables|deja de hablar)\b/;
 const CALLA = /^(che |bueno |por favor |podes |hace |haceme |hacer |hagan |guarda |mantene |quedate en |un poco de )*silencio(?! (sepulcral|absoluto|total|incomodo|profundo|mortal|en|de|del)\b)/;
 const SEGUIR = /\b(segui jugando|volve a jugar|podes hablar|ya podes|despertate|reanuda)\b/;
 const NEGADO = /\b(no te toca|no es tu turno|todavia no)\b/;
-const TURNO = /\b(vas vos|vas tu|te toca|tu turno|turno de|le toca a|dale vos|segui vos|que haces|que hace|que vas a hacer|que decis|que dices|que opinas|que pensas|que piensas|tira|tirate|tirame|responde|contesta|y vos)\b/;
+const TURNO = /\b([vp]as ?[vgb]os|vas tu|te toca|tu turno|turno de|le toca a|dale vos|segui vos|que haces|que hace|que vas a hacer|que decis|que dices|que opinas|que pensas|que piensas|tira|tirate|tirame|responde|contesta|y vos)\b/;
 
 /** Los nombres propios que hay en la lista de jugadores: "Ana, que juega a Tormund". */
 export const companeros = (c) => [...new Set(c.jugadores.join(' ').match(/\p{Lu}\p{L}{2,}/gu))];
