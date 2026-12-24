@@ -126,6 +126,7 @@ export class Mesa {
         this.publicar();
       },
     });
+    if (!texto && directo && !this.c.pausado) this.emitir('aviso', 'No supo qué decir. Contale algo de la escena y dale la palabra de nuevo.');
     if (!texto || this.c.pausado) return;
     // Si habla por iniciativa propia, espera un hueco en la conversación (hasta 6 segundos).
     for (let i = 0; !directo && i < 20 && Date.now() - this.ultimoAudio < 1200; i++) await new Promise((r) => setTimeout(r, 300));

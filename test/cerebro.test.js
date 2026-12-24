@@ -7,6 +7,7 @@ import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibi
 import { urlPdf } from '../src/cerebro/nivel20.js';
 import { Gemini } from '../src/cerebro/gemini.js';
 import { Cerebro } from '../src/cerebro/index.js';
+import { hablado } from '../src/cerebro/jugador.js';
 
 const discoFalso = () => { const m = new Map(); return { getAllKeys: async () => [...m.keys()], getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => { m.set(k, v); } }; };
 const N = ['Kaelen Sombra', 'Kaelen', 'Kae'];
@@ -17,6 +18,7 @@ test('comandos de voz', () => {
     ['vas vos Kaelen', 'turno'], ['Kaelen, ¿qué hacés?', 'turno'], ['Dale, te toca, Kailen', 'turno'], ['Kae tirá percepción', 'turno'],
     ['vas vos Martín', null], ['Kaelen no te toca todavía', 'mencion'], ['el orco mira a Kaelen', 'mencion'],
     ['Kaelen silencio', 'pausa'], ['Kaelen podés hablar', 'seguir'], ['el orco ataca', null],
+    ['Silencio, Kaelen', 'pausa'], ['Kaelen hacé silencio que habla el DM', 'pausa'], ['Kaelen quedate en silencio', 'pausa'], ['Kaelen, en silencio, abre la puerta', 'mencion'], ['Kaelen, entrás y hay un silencio sepulcral', 'mencion'], ['Kaelen escucha el silencio de la cripta', 'mencion'],
   ]) assert.equal(detectarComando(frase, N), esperado, frase);
   assert.equal(detectarComando('vas vos', []), null);
 });
@@ -81,7 +83,8 @@ async function montar(guion, tiempos = { espera: 60, esperaDirecta: 20, entreEva
 
 test('partida: turno, iniciativa, pausa, reglas y persistencia', async () => {
   let eva = { ganas: 1, regla: '', prohibe: [] };
-  const m = await montar({ evaluar: () => eva, texto: 'Me adelanto con la antorcha.', herramienta: { name: 'tirar_dado', args: { expresion: '1d20+3', motivo: 'Percepción' } } });
+  const guion = { evaluar: () => eva, texto: 'Me adelanto con la antorcha.', herramienta: { name: 'tirar_dado', args: { expresion: '1d20+3', motivo: 'Percepción' } } };
+  const m = await montar(guion);
   await m.c.pedir('oir', { texto: 'vas vos Kaelen', quien: 'Lucas' }); await dormir(150);
   assert.deepEqual(m.dichos, ['Me adelanto con la antorcha.'], 'responde cuando lo llaman, sin leer su razonamiento');
   assert.ok(m.est.registro.some((r) => /Percepción.*= \d+/.test(r.texto)));
@@ -91,7 +94,7 @@ test('partida: turno, iniciativa, pausa, reglas y persistencia', async () => {
   await m.c.pedir('oir', { texto: 'pedimos unas pizzas' }); await dormir(150);
   assert.equal(m.dichos.length, 1, 'no se mete en charlas ajenas');
 
-  eva = { ganas: 9, regla: '', prohibe: [] };
+  eva = { ganas: 9, regla: '', prohibe: [] }; guion.texto = '¡Corran, yo sostengo la soga!';
   await m.c.pedir('oir', { texto: 'el puente empieza a caerse', quien: 'Lucas' }); await dormir(1700);
   assert.equal(m.dichos.length, 2, 'toma la iniciativa');
 
@@ -184,4 +187,27 @@ test('Nivel20: manda el PDF y arma la ficha; clave y modelos', async () => {
   await assert.rejects(new Gemini('mala', { traer: async () => res(400, { error: { message: 'API key not valid' } }) }).comprobar(), /no aceptó esa clave/);
   const g = new Gemini('k', { traer: async () => res(200, { models: [{ name: 'models/gemini-5.0-flash', supportedGenerationMethods: ['generateContent'] }] }) });
   assert.deepEqual((await g.comprobar()).jugador, ['gemini-5.0-flash'], 'si Google retira los conocidos, usa el Flash que haya');
+});
+
+test('no se queda trabada narrando silencios ni copiándose', async () => {
+  for (const x of ['*Silencio sepulcral.*', 'Kaelen guarda silencio.', '(Silencio incómodo)', '...']) assert.equal(hablado(x), '', x);
+  assert.equal(hablado('*Silencio sepulcral.* ¿Nadie abre la puerta?'), '¿Nadie abre la puerta?');
+  for (const x of ['¡Hagan silencio!', 'Hago silencio y apoyo la oreja en la puerta.', 'Saqué 17 (13 más 4).']) assert.equal(hablado(x), x);
+
+  const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: '' });
+  const pedidos = []; let respuestas = [];
+  m.c.jugador.ia.generar = async (p) => { pedidos.push({ ...p, t: p.contents('x')[0].parts[0].text }); return { modelo: 'x', contenido: {}, llamadas: [], texto: respuestas.shift() }; };
+  const turno = async (...l) => { respuestas = l; await m.c.pedir('turno'); await dormir(30); };
+  // Una campaña que ya venía trabada: lo viejo no vuelve a la IA.
+  for (let i = 0; i < 3; i++) m.est.registro.push({ t: i, quien: 'Kaelen', texto: 'Silencio sepulcral.', tipo: 'personaje' });
+  await turno('Silencio sepulcral.', 'Reviso la puerta.');
+  assert.deepEqual(m.dichos, ['Reviso la puerta.']);
+  assert.ok(!/sepulcral/i.test(pedidos[0].t) && /Nadie dijo nada nuevo/.test(pedidos[0].t));
+  assert.ok(!pedidos[0].herramientas.some((h) => h.name === 'pasar') && !pedidos[1].herramientas);
+  await turno('Reviso la puerta.', 'Pregunto si alguien trajo ganzúas.');
+  assert.equal(m.dichos.at(-1), 'Pregunto si alguien trajo ganzúas.');
+  await turno('Sí.'); await m.c.pedir('oir', { texto: '¿Y a la izquierda también, Kaelen?', quien: 'Lucas' }); await turno('Sí.');
+  assert.deepEqual(m.dichos.slice(2), ['Sí.', 'Sí.'], 'una respuesta corta puede repetirse');
+  await turno('Silencio total.', '...');
+  assert.equal(m.dichos.length, 4); assert.match(m.avisos.at(-1), /No supo qué decir/);
 });

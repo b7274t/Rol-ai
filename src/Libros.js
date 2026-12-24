@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File, UploadType } from 'expo-file-system';
-import { Boton, Chip, Entrada, Seccion, e } from './ui';
+import { Boton, Chip, Entrada, Seccion, e } from './ui-ficha';
 import { AVISO_SRD, Detalle, Renglon } from './Reglas';
 import { TIPOS } from './cerebro/libros.js';
 

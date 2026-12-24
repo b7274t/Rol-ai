@@ -13,7 +13,7 @@ http.createServer((q, r) => {
       else if (b.toolConfig && b.tools[0].functionDeclarations.some((x) => x.name === 'armar_personaje')) {
         const x = b.contents.at(-1).parts[0].functionResponse?.response;
         p = [{ functionCall: { name: 'armar_personaje', args: x ? elegir(x.result ?? x.error) : NUEVO } }];
-      } else if (b.contents.length === 1) { const ficha = b.tools[0].functionDeclarations.length === 1; p = [{ functionCall: { name: ficha ? 'editar_ficha' : 'tirar_dado', args: ficha ? F : { expresion: '1d20+7', motivo: 'Sigilo' } } }]; }
+      } else if (b.contents.length === 1 && b.tools) { const ficha = b.tools[0].functionDeclarations.length === 1; p = [{ functionCall: { name: ficha ? 'editar_ficha' : 'tirar_dado', args: ficha ? F : { expresion: '1d20+7', motivo: 'Sigilo' } } }]; }
       else p = [{ text: pdf ? `Ficha importada de un PDF de ${Math.round(pdf.length / 1024)} KB.` : 'Avanzo pegado a la pared, sin hacer ruido.' }];
       console.log(q.url, t.length, 'pdf', pdf?.length ?? 0);
       d = { candidates: [{ content: { role: 'model', parts: p }, finishReason: 'STOP' }] };

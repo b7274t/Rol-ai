@@ -4,6 +4,7 @@ import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, cambiarEsta
 import { catalogo, consultar } from './catalogo.js';
 import { aplicar, editarHoja, hojaNueva, moverObjeto, objetoDe, pendientes, recibirEquipo, MONEDAS } from './hoja.js';
 import { fichaVacia } from './estado.js';
+import { normalizar } from './comandos.js';
 
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
 const T = { type: 'string' }, N = { type: 'integer' };
@@ -69,6 +70,11 @@ const HERRAMIENTAS = [
 
 const declarar = (hs) => hs.map(({ name, description, input_schema }) => ({ name, description, ...(input_schema && { parametersJsonSchema: input_schema }) }));
 
+// Contar que nadie habla no es jugar. Un modelo que lo dice una vez se copia a sí mismo en cada turno.
+const CALLADO = /^.{0,30}\bsilencio (sepulcral|absoluto|total|incomodo|profundo|mortal|de tumba)\b.{0,15}$|^(\w+ )?(me quedo|me mantengo|permanezco|sigo|guardo|mantengo|hago|se queda|guarda|hay)( \w+)? (en )?silencio\b.{0,15}$/;
+/** Lo que de verdad se dice en voz alta: sin asteriscos y sin oraciones que solo narran un silencio. */
+export const hablado = (t) => String(t ?? '').replace(/[*_]+/g, '').split(/(?<=[.!?…)])\s+|\n+/).filter((x) => { const n = normalizar(x); return n && !CALLADO.test(n); }).join(' ').trim();
+
 const nombreDe = (c) => c.personaje.nombre || 'el personaje';
 
 export function instrucciones(c) {
@@ -92,6 +98,7 @@ ${li(c.prohibidos, 'Nada.')}
 - Dejás lugar a los demás: sos parte del grupo, no el protagonista.
 - Los dados salen siempre de tirar_dado. Tirá cuando el DM lo pida o cuando declarás un ataque.
 - Si no sabés de memoria qué hace un conjuro, rasgo u objeto, buscalo con consultar antes de usarlo.
+- Cada vez que hablás, la escena avanza: una acción, una idea o una pregunta. No narres silencios ni esperas, y no repitas lo que ya dijiste.
 - Cuando te hacen daño o te curan, actualizá la vida. Cuando pasa algo importante, guardalo con recordar.
 
 # Cómo hablás
@@ -106,7 +113,13 @@ function fichaResumida(c) {
 }
 
 function contexto(c, cantidad = 60) {
-  const ult = c.registro.slice(-cantidad).map((r) => `${r.quien}: ${r.texto}`).join('\n');
+  let suya; // sus silencios y sus frases repetidas no vuelven a la IA, para que no las copie
+  const ult = c.registro.slice(-cantidad).flatMap((r) => {
+    if (r.tipo !== 'personaje') return `${r.quien}: ${r.texto}`;
+    const t = hablado(r.texto), igual = t === suya;
+    suya = t;
+    return t && !igual ? `${r.quien}: ${t}` : [];
+  }).join('\n');
   return `<ficha>${fichaResumida(c)}</ficha>
 <mesa>DM: ${c.dm}. Jugadores: ${c.jugadores.join(', ') || 'sin cargar'}. Dados: ${c.dados === 'fisico' ? 'físicos, los tira una persona por vos' : 'virtuales'}.</mesa>
 <resumen_anterior>${c.resumen || 'Recién empieza.'}</resumen_anterior>
@@ -176,7 +189,7 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
       ? [inicio, ...vueltasPrevias.flatMap((v) => v.contents)]
       : [{ role: 'user', parts: [...partes, { text: `Ya usaste herramientas en esta misma jugada; no las repitas:\n${hechos.join('\n')}\nSeguí desde ahí.` }] }]);
     for (let i = 0; i < vueltas; i++) {
-      const r = await this.ia.generar({ modelos, paciencia: largo ? 25000 : 4000, system, contents, herramientas: declarar(herramientas), forzar: typeof forzar === 'function' ? forzar() : forzar && i === 0, largo });
+      const r = await this.ia.generar({ modelos, paciencia: largo ? 25000 : 4000, system, contents, herramientas: herramientas.length ? declarar(herramientas) : undefined, forzar: typeof forzar === 'function' ? forzar() : forzar && i === 0, largo });
       if (!r.llamadas.length) return r.texto;
       if (r.llamadas.some((l) => l.name === 'pasar')) return '';
       // Se sigue con el mismo modelo; los demás quedan de respaldo.
@@ -200,11 +213,21 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
     return '';
   }
 
-  actuar(c, { directo, alUsar }) {
+  /** Devuelve lo que dice el personaje, o '' si no tiene nada para decir. */
+  async actuar(c, { directo, alUsar }) {
+    const suyas = c.registro.filter((r) => r.tipo === 'personaje').slice(-3);
+    const nuevo = c.registro.slice(c.registro.lastIndexOf(suyas.at(-1)) + 1).some((r) => r.tipo === 'mesa');
     const pedido = directo
-      ? 'Te acaban de dar la palabra. Actuá o respondé ahora.'
+      ? `Te acaban de dar la palabra. Actuá o respondé ahora.${nuevo ? '' : ' Nadie dijo nada nuevo: no lo comentes. Seguí la escena con algo concreto de tu personaje, una idea para el grupo o una pregunta al DM.'}`
       : 'Nadie te llamó: tomás la iniciativa porque tu personaje tiene motivo. Si al pensarlo no hay nada que valga la pena, usá pasar.';
-    return this.bucle(c, { system: instrucciones(c), partes: [{ text: `${contexto(c)}\n\n${pedido}` }], herramientas: HERRAMIENTAS.filter((h) => h.name !== (c.hoja ? 'editar_ficha' : 'armar_personaje')), alUsar });
+    // Si le dieron la palabra, no puede pasar: quedarse muda parece una falla.
+    const fuera = [c.hoja ? 'editar_ficha' : 'armar_personaje', directo && 'pasar'];
+    const decir = async (final, herramientas) => hablado(await this.bucle(c, { system: instrucciones(c), partes: [{ text: `${contexto(c)}\n\n${final}` }], herramientas, alUsar }));
+    let texto = await decir(pedido, HERRAMIENTAS.filter((h) => !fuera.includes(h.name)));
+    // Un "sí" o un "voy" pueden repetirse si hay algo nuevo que contestar; una frase entera, no.
+    if ((!nuevo || texto.split(/\s+/).length > 3) && suyas.some((r) => normalizar(r.texto) === normalizar(texto))) texto = '';
+    // Segundo intento sin herramientas: los dados y hechizos del primero ya cuentan.
+    return texto || !directo ? texto : decir(`${pedido}\nTu intento anterior no decía nada o repetía una frase tuya. Decí en una oración, con palabras nuevas, qué hace o pregunta tu personaje ahora.`, []);
   }
 
   /** Decide rápido y barato si el personaje tiene motivo para hablar, y detecta reglas nuevas dichas en la mesa. */

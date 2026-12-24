@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
-import { Barra, Boton, Campo, EnBarra, Entrada, Seccion, e } from './ui';
+import { Barra, Boton, Campo, EnBarra, Entrada, Seccion, e } from './ui-ficha';
 import { Editor, Voz } from './Editor';
 import { Hoja } from './Hoja';
 import { Libros } from './Libros';
 import { Nivel20 } from './Nivel20';
 import { Reglas, Renglon } from './Reglas';
 import { calcular, conSigno, mod } from './cerebro/hoja.js';
-import { C, F } from './tema';
+import { CLARO as C, LETRA as F } from './tema';
 
 const NOMBRES = { fue: 'Fue', des: 'Des', con: 'Con', int: 'Int', sab: 'Sab', car: 'Car' };
 

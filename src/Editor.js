@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Boton, Campo, Chip, Entrada, Seccion, e } from './ui';
+import { Boton, Campo, Chip, Entrada, Seccion, e } from './ui-ficha';
 import { Elegir, Enlace, Fila, Pestanas, Renglon, Texto } from './Reglas';
 import { Pasos } from './Hoja';
 import { ALINEAMIENTOS, CAR } from './cerebro/catalogo.js';
 import { estaProhibido } from './cerebro/ficha.js';
 import { CARS, conSigno, ESTANDAR, METODOS, mod, MONEDAS, pasoDe, puntosUsados } from './cerebro/hoja.js';
-import { C, F } from './tema';
+import { CLARO as C, LETRA as F } from './tema';
 
 export const PASOS = [['raza', 'Raza'], ['clase', 'Clase'], ['caracteristicas', 'Características'], ['trasfondo', 'Trasfondo'], ['equipo', 'Equipo'], ['conjuros', 'Conjuros'], ['identidad', 'Identidad']];
 const SUMAS = [['Nada', ''], ['CA', 'ca'], ['PG', 'vida'], ['Salvaciones', 'salv'], ['Velocidad (pies)', 'velocidad'], ['Iniciativa', 'iniciativa'], ...CARS.map((k) => [CAR[k], k])];

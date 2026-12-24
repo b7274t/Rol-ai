@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Boton, Chip, Entrada, Seccion, e } from './ui';
+import { Boton, Chip, Entrada, Seccion, e } from './ui-ficha';
 import { Detalle, Enlace, Fila, Pestanas, Renglon } from './Reglas';
 import { CAR } from './cerebro/catalogo.js';
 import { conSigno, metros, MONEDAS, objetoDe } from './cerebro/hoja.js';
-import { C, F } from './tema';
+import { CLARO as C, LETRA as F } from './tema';
 
 const CORTO = { fue: 'Fue', des: 'Des', con: 'Con', int: 'Int', sab: 'Sab', car: 'Car' };
 const MODOS = [['Normal', 'normal'], ['Ventaja', 'ventaja'], ['Desventaja', 'desventaja'], ['Crítico', 'critico']];

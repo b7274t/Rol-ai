@@ -1,9 +1,9 @@
 import { Children, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Barra, Boton, Chip, EnBarra, Entrada, e } from './ui';
+import { Barra, Boton, Chip, EnBarra, Entrada, e } from './ui-ficha';
 import { buscar, cuerpoDe, datosDe } from './cerebro/catalogo.js';
-import { C, F } from './tema';
+import { CLARO as C, LETRA as F } from './tema';
 
 // Texto que pide la licencia, tal cual.
 export const AVISO_SRD = 'Esta obra incluye materiales extraídos del Documento de referencia del sistema 5.1 (“SRD 5.1”) de Wizards of the Coast LLC, que está disponible en https://dnd.wizards.com/es/resources/systems-reference-document. El SRD 5.1 tiene la licencia Creative Commons Atribución/Reconocimiento 4.0 Licencia Pública Internacional, que está disponible en https://creativecommons.org/licenses/by/4.0/legalcode.es.';

@@ -89,7 +89,9 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
     setHablando(true);
     if (r.encendido) Oido.abort();
     let listo = false;
-    const fin = () => { if (!listo) { listo = true; terminar(); } };
+    const fin = () => { if (!listo) { listo = true; clearInterval(vigia); terminar(); } };
+    // Algunos celulares no avisan que terminó de hablar, y el micrófono quedaba apagado para siempre.
+    const vigia = setInterval(() => Speech.isSpeakingAsync().then((si) => { if (!si) fin(); }, fin), 5000);
     Speech.speak(texto, { language: 'es-AR', pitch: r.p.tono, onBoundary: () => { nivel.current = 1; }, onDone: fin, onStopped: fin, onError: fin });
   }, [r, terminar]);
 

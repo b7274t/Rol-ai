@@ -1,8 +1,8 @@
 import { cloneElement, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Boton, EnBarra, Entrada, Seccion, e } from './ui';
-import { C } from './tema';
+import { Boton, EnBarra, Entrada, Seccion, e } from './ui-ficha';
+import { CLARO as C } from './tema';
 
 /** La página del personaje en Nivel20, dentro de la app. Si es privado, se puede iniciar sesión ahí mismo. */
 export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar, pestanas }) {

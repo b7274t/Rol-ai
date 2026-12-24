@@ -33,7 +33,9 @@ export function nombraAlPersonaje(texto, nombres) {
   });
 }
 
-const PAUSA = /\b(silencio|callate|pausa|no hables|deja de hablar)\b/;
+const PAUSA = /\b(callate|pausa|no hables|deja de hablar)\b/;
+// "Silencio" es una orden solo si abre la frase; "hay un silencio sepulcral" es parte del relato.
+const CALLA = /^(che |bueno |por favor |podes |hace |haceme |hacer |hagan |guarda |mantene |quedate en |un poco de )*silencio(?! (sepulcral|absoluto|total|incomodo|profundo|mortal|en|de|del)\b)/;
 const SEGUIR = /\b(segui jugando|volve a jugar|podes hablar|ya podes|despertate|reanuda)\b/;
 const NEGADO = /\b(no te toca|no es tu turno|todavia no)\b/;
 const TURNO = /\b(vas vos|vas tu|te toca|tu turno|turno de|le toca a|dale vos|segui vos|que haces|que hace|que vas a hacer|que decis|que dices|que opinas|que pensas|que piensas|tira|tirate|responde|contesta|y vos)\b/;
@@ -42,7 +44,8 @@ const TURNO = /\b(vas vos|vas tu|te toca|tu turno|turno de|le toca a|dale vos|se
 export function detectarComando(texto, nombres) {
   if (!nombraAlPersonaje(texto, nombres)) return null;
   const t = normalizar(texto);
-  if (PAUSA.test(t)) return 'pausa';
+  const partes = nombres.flatMap((n) => normalizar(n).split(' ')).filter(Boolean);
+  if (PAUSA.test(t) || CALLA.test(t.split(' ').filter((p) => !partes.some((n) => parecido(p, n))).join(' '))) return 'pausa';
   if (SEGUIR.test(t)) return 'seguir';
   if (NEGADO.test(t)) return 'mencion';
   if (TURNO.test(t)) return 'turno';
