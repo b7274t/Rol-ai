@@ -3,6 +3,7 @@ import { Almacen } from './estado.js';
 import { Mesa } from './mesa.js';
 import { Jugador } from './jugador.js';
 import { bajarPdf, urlPersonaje } from './nivel20.js';
+import { pilotar } from './piloto.js';
 import { actualizarFicha } from './ficha.js';
 
 const corto = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -65,11 +66,28 @@ export class Cerebro {
       }
       case 'nivel20': {
         // El enlace se guarda antes de bajar el PDF: si el personaje es privado, igual sirve para verlo.
-        if (!d.pdf) { c.nivel20 = urlPersonaje(d.enlace); mesa.publicar(); }
+        if (d.enlace) { c.nivel20 = urlPersonaje(d.enlace); mesa.publicar(); }
         const pdf = d.pdf ?? await bajarPdf(d.enlace, this.traer);
-        const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si no trae personalidad, creale una acorde a su historia.', pdf);
+        const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si es el mismo de la ficha actual, conservá su personalidad y sus apodos. Si no tiene personalidad, creale una acorde a su historia.', pdf);
         mesa.publicar();
         return mensaje;
+      }
+      case 'pilotar': {
+        // La IA piensa el personaje, lo arma en la página de Nivel20 y la ficha de la app se copia de ahí.
+        const pedido = corto(d.pedido, 2000), { pagina, paso } = d;
+        const nuevo = !c.nivel20 || !c.personaje.nombre;
+        if (!c.personaje.nombre) {
+          paso('Piensa quién quiere ser…');
+          await this.jugador.trabajarFicha(c, `Creá un personaje completo y original, con personalidad marcada. ${pedido || 'Elegí todo vos, nivel 1.'}`);
+          mesa.publicar();
+        }
+        const enlace = await pilotar({
+          ...d, ia: this.jugador.ia, propio: nuevo ? null : c.nivel20,
+          pedido: nuevo ? `Creá en Nivel20 un personaje nuevo de D&D 5e según este plan. Poné la personalidad en su historia.\n${JSON.stringify(c.personaje)}\n${pedido}` : `Hacé este cambio en tu personaje, ${c.nivel20}: ${pedido}\nDespués la ficha de la app se copia de Nivel20: si allá falta algo de este equipo, agregalo. ${JSON.stringify(c.personaje.equipo)}`,
+          reglas: `Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.\nReglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.`,
+        });
+        paso('Trae la ficha a la app…');
+        return this.pedir('nivel20', { enlace, pdf: await pagina.pdf(enlace) });
       }
       default: throw new Error(`Pedido desconocido: ${evento}`);
     }

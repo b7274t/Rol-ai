@@ -2,8 +2,8 @@
 import { tirar } from './dados.js';
 import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, descansar } from './ficha.js';
 
-const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
-const T = { type: 'string' }, N = { type: 'integer' };
+export const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
+export const T = { type: 'string' }, N = { type: 'integer' };
 
 const ESQUEMA_FICHA = obj({
   nombre: T, apodos: { type: 'array', items: T, description: 'Formas cortas en que lo pueden llamar en la mesa' },

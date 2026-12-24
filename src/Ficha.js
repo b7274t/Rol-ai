@@ -16,6 +16,7 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
   const [pedido, setPedido] = useState('');
   const [ocupado, setOcupado] = useState('');
   const [verWeb, setVerWeb] = useState(false);
+  const [piloto, setPiloto] = useState(null);
 
   const trabajar = async (cual, evento, datos) => {
     setOcupado(cual);
@@ -29,6 +30,7 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
     } catch (x) { alAviso(`No pude leer el PDF: ${x.message}`); }
   };
   const guardar = (cambios) => mandar('ficha', { cambios });
+  const creado = !!pj.nombre && !!c.nivel20;
   const espacios = Object.entries(pj.espacios);
   const pestanas = (
     <View style={[e.fila, { paddingHorizontal: 16, paddingVertical: 10 }]}>
@@ -36,7 +38,7 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
       <Chip titulo="En Nivel20" activo={verWeb} alTocar={() => setVerWeb(true)} />
     </View>
   );
-  if (verWeb) return <Nivel20 {...{ c, pedir, alAviso, pestanas }} ocupado={!!ocupado} alActualizar={() => trabajar('nivel20', 'nivel20', { enlace: c.nivel20 })} />;
+  if (verWeb) return <Nivel20 {...{ c, pedir, alAviso, pestanas }} ocupado={!!ocupado} alActualizar={(d) => trabajar('nivel20', 'nivel20', d)} piloto={piloto} alTerminar={() => { setPiloto(null); setPedido(''); }} />;
 
   return (
     <View style={{ flex: 1 }}>
@@ -63,15 +65,16 @@ export function Ficha({ c, pedir, mandar, alAviso, tono, setTono }) {
         </Seccion>
       ) : null}
 
-      <Seccion titulo={pj.nombre ? 'Actualizar desde Nivel20' : 'Traer de Nivel20'} nota="Pegá el enlace si el personaje es público, o elegí el PDF que descargaste. La app no cambia nada en tu cuenta.">
+      <Seccion titulo={pj.nombre ? 'Actualizar desde Nivel20' : 'Traer de Nivel20'} nota="Pegá el enlace si el personaje es público, o elegí el PDF que descargaste.">
         <Entrada accessibilityLabel="Enlace de Nivel20" value={enlace} onChangeText={setEnlace} placeholder="https://nivel20.com/games/…" autoCapitalize="none" autoCorrect={false} keyboardType="url" />
         <Boton titulo="Traer ficha" ocupado={ocupado === 'nivel20'} desactivado={!enlace.trim() || !!ocupado} alTocar={() => trabajar('nivel20', 'nivel20', { enlace })} />
         <Boton titulo="Elegir PDF" desactivado={!!ocupado} alTocar={elegirPdf} />
       </Seccion>
 
-      <Seccion titulo={pj.nombre ? 'Pedir un cambio' : 'O que se cree solo'} nota={pj.nombre ? 'Por ejemplo: "subí a nivel 5" o "agregale una espada +1".' : 'Contale qué querés, o dejalo vacío para que elija todo. Respeta lo prohibido en la campaña.'}>
+      <Seccion titulo={pj.nombre ? 'Pedir un cambio' : 'O que se cree solo'} nota={`${pj.nombre ? 'Por ejemplo: "subí a nivel 5" o "agregale una espada +1".' : 'Contale qué querés, o dejalo vacío para que elija todo. Respeta lo prohibido en la campaña.'} En Nivel20, la IA maneja la página con tu cuenta mientras la mirás. Su aviso legal prohíbe los programas automáticos sin permiso previo, así que podrían bloquear esa cuenta.`}>
         <Entrada accessibilityLabel="Pedido para la ficha" multiline value={pedido} onChangeText={setPedido} placeholder={pj.nombre ? 'Qué hay que cambiar' : 'Nivel 3, algo sigiloso y con mal genio'} />
-        <Boton titulo={pj.nombre ? 'Hacer el cambio' : 'Crear personaje'} tipo={pj.nombre ? 'normal' : 'principal'} ocupado={ocupado === 'cambio'} desactivado={!!ocupado || (!!pj.nombre && !pedido.trim())}
+        <Boton titulo={creado ? 'Hacerlo en Nivel20' : 'Crear en Nivel20'} tipo="principal" desactivado={!!ocupado || (creado && !pedido.trim())} alTocar={() => { setPiloto({ pedido }); setVerWeb(true); }} />
+        <Boton titulo={pj.nombre ? 'Hacerlo solo en la app' : 'Crear solo en la app'} ocupado={ocupado === 'cambio'} desactivado={!!ocupado || (!!pj.nombre && !pedido.trim())}
           alTocar={() => trabajar('cambio', 'pedirFicha', { pedido: pj.nombre ? pedido : `Creá un personaje completo y original, con personalidad marcada. ${pedido || 'Elegí todo vos, nivel 1.'}` })} />
       </Seccion>
 
