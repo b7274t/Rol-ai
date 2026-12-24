@@ -16,6 +16,7 @@ export class Gemini {
     this.diario = []; // últimos pedidos, para el diagnóstico. Nunca incluye la clave.
     this.lentos = new Map(); // modelo → hasta cuándo dejarlo para el final
     this.descanso = new Map(); // modelo → hasta cuándo no usarlo
+    this.ritmo = new Map(); // modelo → cuánto viene tardando
   }
 
   apuntar(t) { this.diario.push(`${new Date().toISOString().slice(11, 19)} ${t}`); this.diario = this.diario.slice(-60); }
@@ -83,7 +84,9 @@ export class Gemini {
     const lista = Array.isArray(modelos) ? modelos : this.modelos[modelos];
     const ahora = Date.now();
     const lento = (m) => (this.lentos.get(m) ?? 0) > ahora;
-    const libres = lista.filter((m) => (this.descanso.get(m) ?? 0) < ahora).sort((a, b) => lento(a) - lento(b));
+    // Entre los livianos va primero el que viene contestando más rápido: cambia de una hora a otra.
+    const liviano = (m) => m.includes('-lite'), orden = (m) => (liviano(lista[0]) && liviano(m) ? this.ritmo.get(m) ?? 1200 : 1e6);
+    const libres = lista.filter((m) => (this.descanso.get(m) ?? 0) < ahora).sort((a, b) => lento(a) - lento(b) || orden(a) - orden(b));
     return new Promise((ok, mal) => {
       let siguiente = 0, listo = false, reloj;
       let error = new Error('Se agotó por ahora el cupo gratuito de Gemini. Esperá un minuto; si sigue, se renueva mañana.');
@@ -100,11 +103,14 @@ export class Gemini {
         if (listo) return;
         const modelo = libres[siguiente++];
         if (!modelo) { if (!enCurso.size) terminar(mal, error); return; }
-        const corte = new AbortController();
+        const corte = new AbortController(), inicio = Date.now();
+        const anotar = (peor) => { const ms = Date.now() - inicio, antes = this.ritmo.get(modelo) ?? ms; this.ritmo.set(modelo, peor ? Math.max(antes, ms) : antes * 0.6 + ms * 0.4); };
         enCurso.set(modelo, corte);
-        reloj = setTimeout(() => { this.lentos.set(modelo, Date.now() + 180000); lanzar(); }, paciencia);
-        this.intentar(modelo, pedido, corte).then((r) => { enCurso.delete(modelo); terminar(ok, r); }, (e) => {
+        // Con todo Google lento, apurarse solo gasta el cupo por minuto: espera según lo que ese modelo viene tardando, y de a dos.
+        if (enCurso.size < 2) reloj = setTimeout(() => { this.lentos.set(modelo, Date.now() + 180000); lanzar(); }, Math.max(paciencia, Math.min(6000, 2 * (this.ritmo.get(modelo) ?? 0))));
+        this.intentar(modelo, pedido, corte).then((r) => { anotar(); enCurso.delete(modelo); terminar(ok, r); }, (e) => {
           enCurso.delete(modelo);
+          if (e.perdio) anotar(true); // otro contestó antes
           if (listo) return;
           if (e.fatal) { terminar(mal, e); return; }
           if (e.motivo) error = e.motivo;

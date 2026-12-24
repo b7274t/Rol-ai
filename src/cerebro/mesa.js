@@ -1,5 +1,5 @@
 // Una mesa por campaña: escucha, decide cuándo hablar y mantiene la memoria.
-import { detectarComando, normalizar } from './comandos.js';
+import { companeros, detectarComando, normalizar, turnoDeOtro } from './comandos.js';
 
 const LARGO_MAX = 160, CONSERVAR = 70;
 
@@ -7,6 +7,7 @@ const LARGO_MAX = 160, CONSERVAR = 70;
 const CHARLA = 25000;
 const PARA_TODOS = /\?|\b(que (hacen|hacemos|dicen|opinan|quieren)|quien|quienes|alguien|todos|ustedes|ayuda|auxilio|cuidado|socorro)\b/;
 const AL_GRUPO = /\b(que (hacen|hacemos|van a hacer|quieren hacer)|tiren)\b/; // le toca a cualquiera: no hace falta evaluarlo
+const ESPERAN = ['directo', 'mencion', 'quizas']; // alguien puede estar esperando la respuesta
 const SUENA_A_REGLA = /\b(reglas?|prohibid\w+|permit\w+|no se (puede|puedan|vale|usa)|en esta (mesa|campana)|nada de)\b/;
 
 export class Mesa {
@@ -14,7 +15,7 @@ export class Mesa {
    * espera: silencio que deja antes de pensar si interviene; esperaDirecta: si le hablan. tope y topeDirecto: lo más que
    * espera si nadie se calla. hueco: silencio de la mesa que lo impulsa a hacer algo por su cuenta. silencio: pausa que espera para no pisar a nadie.
    */
-  constructor({ campana, almacen, jugador, emitir, espera = 1800, esperaDirecta = 500, tope = 12000, topeDirecto = 3000, entreEvaluaciones = 8000, hueco = 12000, silencio = 1200, reintento = 2500 }) {
+  constructor({ campana, almacen, jugador, emitir, espera = 1200, esperaDirecta = 150, tope = 12000, topeDirecto = 3000, entreEvaluaciones = 6000, hueco = 12000, silencio = 700, reintento = 2500 }) {
     Object.assign(this, { c: campana, almacen, jugador, emitir, espera, esperaDirecta, tope, topeDirecto, entreEvaluaciones, hueco, silencio, reintento });
     this.nuevos = [];
     this.directo = false; // le dieron la palabra
@@ -27,6 +28,7 @@ export class Mesa {
     this.huecos = 2; // silencios que ya llenó desde que alguien habló; empieza callado
     this.ultimoAudio = 0;
     this.ultimaVoz = 0;
+    this.ajeno = 0; // cuándo le dieron el turno a otro
     this.ultimaEvaluacion = 0;
     this.inicio = Date.now();
   }
@@ -50,14 +52,19 @@ export class Mesa {
 
   microfono(activo) { this.abierto = activo; this.vigilarHueco(); }
 
-  oir({ texto, quien }) {
+  /** sigue: es el resto de la frase anterior, que se entregó antes de que terminara. */
+  oir({ texto, quien, sigue }) {
     texto = String(texto ?? '').trim().slice(0, 2000);
     if (!texto) return;
     quien = String(quien || 'Alguien').slice(0, 40);
     this.ultimoAudio = Date.now();
     this.desde ||= Date.now();
     this.huecos = 0;
-    this.nuevos.push(this.anotar(quien, texto));
+    const previo = sigue && this.c.registro.at(-1);
+    if (previo?.tipo === 'mesa') {
+      texto = previo.texto = `${previo.texto} ${texto}`;
+      if (!this.nuevos.includes(previo)) this.nuevos.push(previo);
+    } else this.nuevos.push(this.anotar(quien, texto));
 
     const comando = detectarComando(texto, this.nombres);
     if (comando === 'pausa') {
@@ -71,7 +78,15 @@ export class Mesa {
     if (comando === 'seguir') this.c.pausado = false;
     if (comando === 'turno') { this.c.pausado = false; this.directo = true; }
     if (comando === 'mencion') this.mencionado = true;
-    if (comando === 'quizas' || Date.now() - this.ultimaVoz < CHARLA || PARA_TODOS.test(normalizar(texto)) || texto.includes('?')) this.urgente = true;
+    // Es el turno de otro: lo escucha sin gastar un pedido, y lo que sigue ya no es respuesta a lo suyo.
+    if (!comando && turnoDeOtro(texto, this.nombres, companeros(this.c))) {
+      this.ajeno = Date.now();
+      this.nuevos.pop();
+      this.publicar();
+      if (this.nuevos.length) this.programar(); else this.desde = 0;
+      return this.vigilarHueco();
+    }
+    if (comando === 'quizas' || (this.ultimaVoz > this.ajeno && Date.now() - this.ultimaVoz < CHARLA) || PARA_TODOS.test(normalizar(texto)) || texto.includes('?')) this.urgente = true;
     this.publicar();
     this.programar();
     this.vigilarHueco();
@@ -114,28 +129,23 @@ export class Mesa {
     this.directo = this.mencionado = this.urgente = this.atrasado = false;
     this.nuevos = []; this.desde = 0;
     const dicho = normalizar(nuevos.map((n) => n.texto).join(' '));
-    modo ??= directo ? 'directo' : mencionado ? 'mencion' : this.c.iniciativa && !atrasado && AL_GRUPO.test(dicho) ? 'propia' : undefined;
+    modo ??= directo ? 'directo' : mencionado ? 'mencion' : this.c.iniciativa && !atrasado && AL_GRUPO.test(dicho) ? 'propia' : urgente ? 'quizas' : undefined;
     try {
-      if (nuevos.length && (!modo || SUENA_A_REGLA.test(dicho))) {
-        this.ultimaEvaluacion = Date.now();
-        const evaluacion = this.jugador.evaluar(this.c, nuevos).then((e) => { this.anotarRegla(e, nuevos); return e; });
+      if (nuevos.length && (!modo || SUENA_A_REGLA.test(dicho)) && (modo !== 'quizas' || this.c.pausado)) { // en 'quizas' lo averigua hablar()
+        const evaluacion = this.evaluar(nuevos, atrasado);
         // Si ya sabe que le hablan no espera la evaluación, para no demorar la respuesta.
         if (modo) evaluacion.catch((e) => console.warn('evaluar:', e.message));
-        else {
-          // Si la evaluación falla y podía ser para él, que decida al contestar.
-          const e = await evaluacion.catch((x) => { if (urgente) return { leHablan: true }; throw x; });
-          modo = e.leHablan ? 'mencion' : this.quiereHablar(e.ganas - (atrasado ? 3 : 0)) ? 'propia' : undefined;
-        }
+        else modo = await evaluacion;
       }
-      if (modo && !this.c.pausado) await this.hablar(modo);
+      if (modo && !this.c.pausado) await this.hablar(modo, nuevos, atrasado);
       this.reintentado = false;
       this.compactar(); // en segundo plano, para no demorar el próximo turno
     } catch (e) {
       // Una caída de Gemini no puede dejar a alguien esperando: prueba una vez más antes de avisar.
       modo = e.modo ?? modo; // mientras pensaba le pudieron haber hablado
-      if (!['directo', 'mencion'].includes(modo) || this.reintentado || this.c.pausado) { this.reintentado = false; throw e; }
+      if (!ESPERAN.includes(modo) || this.reintentado || this.c.pausado) { this.reintentado = false; throw e; }
       this.reintentado = true;
-      if (modo === 'directo') this.directo = true; else this.mencionado = true;
+      if (modo === 'directo') this.directo = true; else if (modo === 'mencion') this.mencionado = true; else this.urgente = true;
       clearTimeout(this.temporizador);
       this.temporizador = setTimeout(() => this.programar(0), this.reintento);
     } finally {
@@ -144,6 +154,14 @@ export class Mesa {
       if (!this.reintentado && (this.nuevos.length || this.directo)) this.programar();
       this.vigilarHueco();
     }
+  }
+
+  /** Con qué modo le toca hablar, o undefined si no le toca. */
+  async evaluar(nuevos, atrasado) {
+    this.ultimaEvaluacion = Date.now();
+    const e = await this.jugador.evaluar(this.c, nuevos);
+    this.anotarRegla(e, nuevos);
+    return e.leHablan ? 'mencion' : this.quiereHablar(e.ganas - (atrasado ? 3 : 0)) ? 'propia' : undefined;
   }
 
   /** Cuánto motivo necesita. iniciativa 0: solo habla si le hablan. 10: interviene ante cualquier cosa. */
@@ -169,8 +187,8 @@ export class Mesa {
     this.anotar('Sistema', `Regla de la mesa: ${regla}`, 'sistema');
   }
 
-  /** modo: 'directo' (le dieron la palabra), 'mencion' (le hablan), 'propia' (tiene un motivo) o 'hueco' (la mesa se calló). */
-  async hablar(modo) {
+  /** modo: 'directo' (le dieron la palabra), 'mencion' (le hablan), 'quizas' (puede ser para él), 'propia' (tiene un motivo) o 'hueco' (la mesa se calló). */
+  async hablar(modo, nuevos = [], atrasado) {
     this.emitir('estado', 'pensando');
     let texto, uso = false;
     const alUsar = (herramienta, salida) => {
@@ -184,19 +202,24 @@ export class Mesa {
       if (this.nuevos.length && !SUENA_A_REGLA.test(normalizar(this.nuevos.map((n) => n.texto).join(' ')))) {
         modo = this.directo ? 'directo' : this.mencionado && modo !== 'directo' ? 'mencion' : modo;
         this.directo = this.mencionado = this.urgente = false;
+        nuevos = [...nuevos, ...this.nuevos];
         this.nuevos = []; this.desde = 0;
       }
-      texto = await this.jugador.actuar(this.c, { modo, alUsar }).catch((e) => { throw Object.assign(e, { modo }); });
+      // Si puede ser para él, lo averigua mientras piensa qué decir: hacerlo antes demoraba a quien espera. Si no se puede saber, contesta.
+      const permiso = modo === 'quizas' && nuevos.length ? this.evaluar(nuevos, atrasado).catch(() => true) : undefined;
+      texto = await this.jugador.actuar(this.c, { modo, alUsar, permiso }).catch((e) => { throw Object.assign(e, { modo }); });
       // Si dijeron algo más mientras pensaba, lo piensa de nuevo una vez para no contestar tarde. Lo que ya tiró, vale.
       if (uso || !this.nuevos.length || this.c.pausado) break;
     }
     if (!texto && modo === 'directo' && !this.c.pausado) this.emitir('aviso', 'No supo qué decir. Contale algo de la escena y dale la palabra de nuevo.');
     if (!texto || this.c.pausado) return;
     // Espera un hueco en la conversación: poco si le hablaron, más si se mete por su cuenta.
-    const limite = Date.now() + (['directo', 'mencion'].includes(modo) ? 4000 : 6000);
+    const limite = Date.now() + (ESPERAN.includes(modo) ? 4000 : 6000);
     while (Date.now() < limite && Date.now() - this.ultimoAudio < this.silencio) await new Promise((r) => setTimeout(r, Math.min(200, this.silencio)));
     if (this.c.pausado) return;
     // Lo que dijeron mientras pensaba puede ser lo mismo repetido o el final de la frase: que lo mire antes de contestar dos veces.
+    // Si era otro "te toca", ya está jugando ese turno: no juega dos.
+    if (this.nuevos.length && this.directo) { this.directo = this.mencionado = this.urgente = false; this.nuevos = []; this.desde = 0; }
     if (this.nuevos.length) { this.mencionado = false; this.urgente = this.atrasado = true; }
     this.ultimaVoz = Date.now() + texto.split(/\s+/).length * 370; // cuando termine de decirlo
     this.anotar(this.c.personaje.nombre || 'Personaje', texto, 'personaje');

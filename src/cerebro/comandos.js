@@ -45,7 +45,16 @@ const PAUSA = /\b(callate|pausa|no hables|deja de hablar)\b/;
 const CALLA = /^(che |bueno |por favor |podes |hace |haceme |hacer |hagan |guarda |mantene |quedate en |un poco de )*silencio(?! (sepulcral|absoluto|total|incomodo|profundo|mortal|en|de|del)\b)/;
 const SEGUIR = /\b(segui jugando|volve a jugar|podes hablar|ya podes|despertate|reanuda)\b/;
 const NEGADO = /\b(no te toca|no es tu turno|todavia no)\b/;
-const TURNO = /\b(vas vos|vas tu|te toca|tu turno|turno de|le toca a|dale vos|segui vos|que haces|que hace|que vas a hacer|que decis|que dices|que opinas|que pensas|que piensas|tira|tirate|responde|contesta|y vos)\b/;
+const TURNO = /\b(vas vos|vas tu|te toca|tu turno|turno de|le toca a|dale vos|segui vos|que haces|que hace|que vas a hacer|que decis|que dices|que opinas|que pensas|que piensas|tira|tirate|tirame|responde|contesta|y vos)\b/;
+
+/** Los nombres propios que hay en la lista de jugadores: "Ana, que juega a Tormund". */
+export const companeros = (c) => [...new Set(c.jugadores.join(' ').match(/\p{Lu}\p{L}{2,}/gu))];
+
+/** "Tormund, ¿qué hacés?" le da el turno a otro. "Tormund te pregunta qué hacés", no: habla con alguien. */
+export function turnoDeOtro(texto, nombres, otros) {
+  const p = normalizar(texto).split(' '), i = p.slice(0, 5).findIndex((x) => otros.some((n) => parecido(x, normalizar(n))));
+  return i >= 0 && TURNO.test(p.join(' ')) && !/^(te|le|les|me|se|dice|pregunta|mira)$/.test(p[i + 1]) && !nombraAlPersonaje(texto, nombres);
+}
 
 /** Devuelve 'pausa' | 'seguir' | 'turno' | 'mencion' | 'quizas' (algo que suena como su nombre) | null */
 export function detectarComando(texto, nombres) {

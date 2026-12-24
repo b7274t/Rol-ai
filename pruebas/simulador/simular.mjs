@@ -29,6 +29,7 @@ function compilar() {
   // La caja fuerte del celular no existe en el navegador.
   const f = path.join(t, 'src/usarCerebro.js');
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace("import * as SecureStore from 'expo-secure-store';", 'const SecureStore = { getItemAsync: async (k) => localStorage.getItem(k), setItemAsync: async (k, v) => localStorage.setItem(k, v), deleteItemAsync: async (k) => localStorage.removeItem(k) };'));
+  if (fs.existsSync(path.join(t, 'src/parlante.js'))) fs.writeFileSync(path.join(t, 'src/parlante.js'), 'export default window.__parlante;');
   execFileSync('npx', ['expo', 'export', '-p', 'web', '--output-dir', 'dist'], { cwd: t, stdio: ['ignore', 'ignore', 'pipe'] });
   return path.join(t, 'dist');
 }
@@ -71,14 +72,14 @@ function iaSimulada(cuerpo, r) {
   if (r() < 0.08) return { demora: 400, estado: 503, d: { error: { message: 'saturado' } } };
   if (cuerpo.generationConfig.responseJsonSchema) {
     const nuevo = t.split('Nuevo:').at(-1);
-    return { demora: 900 + r() * 1500, d: { texto: JSON.stringify({ le_hablan: /[gbp]l?r?u?l?uma|tu hermana|sola/.test(nuevo), ganas: /[?¿]|que hacen|qué hacen|ayuda/.test(nuevo) ? 7 : /bruma/.test(nuevo) ? 5 : 3, regla: '', prohibe: [] }) } };
+    return { demora: 700 + r() * 900, d: { texto: JSON.stringify({ para: /[gbp]l?r?u?l?uma|tu hermana|sola|muerde/.test(nuevo) ? 'vos' : /pizza|plata|muzza/.test(nuevo) ? 'afuera' : /tormund|saqu[eé]|reviso|muestro/.test(nuevo) ? 'otro' : 'todos', ganas: /[?¿]|que hacen|qué hacen|ayuda/.test(nuevo) ? 7 : /bruma/.test(nuevo) ? 5 : 3, regla: '', prohibe: [] }) } };
   }
-  return { demora: 900 + r() * 1800, d: { texto: `Digo la frase número ${Math.floor(r() * 1e6)} y sigo adelante.` } };
+  return { demora: 600 + r() * 900, d: { texto: `Digo la frase número ${Math.floor(r() * 1e6)} y sigo adelante.` } };
 }
 
 async function partida(b, url, inicio, nombre, lineas) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage(), r = azar(nombre);
-  const pedidos = [], errores = []; let cero = 0;
+  const pedidos = [], errores = [], audio = [], dichos = []; let cero = 0;
   p.on('pageerror', (e) => errores.push(e.message));
   await ctx.addInitScript((g) => { window.__K = g.K; if (!localStorage.length) for (const [k, v] of Object.entries(g.inicio)) localStorage.setItem(k, v); }, { K, inicio });
   await ctx.addInitScript({ path: path.join(AQUI, 'sala.js') });
@@ -101,11 +102,32 @@ async function partida(b, url, inicio, nombre, lineas) {
     await new Promise((ok) => setTimeout(ok, s.demora / K));
     return s.estado ? da(s.estado, s.d) : da(200, { candidates: [{ content: { role: 'model', parts: [{ text: s.d.texto }] }, finishReason: 'STOP' }] });
   });
+  // La voz: pasa por acá para ponerle la clave, o contesta un silencio del largo de la frase si la IA es simulada.
+  await p.routeWebSocket(/BidiGenerateContent/, (pagina) => {
+    let texto = ''; const leer = (m) => { texto = (JSON.parse(m).clientContent?.turns[0].parts[0].text ?? '').replace(/^Leé: /, ''); };
+    if (CLAVE) {
+      const ws = new WebSocket(pagina.url().replace(/key=[^&]*/, `key=${CLAVE}`)), cola = []; ws.binaryType = 'arraybuffer';
+      ws.onopen = () => cola.splice(0).forEach((m) => ws.send(m));
+      ws.onmessage = (e) => { const t = typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString(); for (const [, x] of t.matchAll(/"data":\s*"([^"]+)"/g)) { if (texto) { dichos.push(texto); texto = ''; } audio.push(Buffer.from(x, 'base64')); } pagina.send(t); };
+      ws.onclose = (e) => { if (e.code !== 1000 && !/inactivity/.test(e.reason)) errores.push(`voz: ${e.code} ${e.reason}`); pagina.close({ code: 1000, reason: e.reason.slice(0, 100) }).catch(() => {}); };
+      pagina.onMessage((m) => { leer(m); if (ws.readyState === 1) ws.send(m); else cola.push(m); }); pagina.onClose(() => ws.close());
+      return;
+    }
+    pagina.onMessage((m) => {
+      const d = JSON.parse(m), dar = (x, ms) => setTimeout(() => pagina.send(JSON.stringify(x)), ms / K);
+      if (d.setup) return dar({ setupComplete: {} }, 450);
+      leer(m); dichos.push(texto);
+      const s = 0.4 + d.clientContent.turns[0].parts[0].text.split(/\s+/).length / 2.7;
+      dar({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(Math.round(s * 24000) * 2).toString('base64') } }] } } }, 550);
+      return dar({ serverContent: { turnComplete: true } }, 700);
+    });
+  });
   cero = Date.now();
   await p.goto(url);
   await p.getByRole('button', { name: 'Escuchar la mesa' }).click({ timeout: 15000 });
   const jugar = async (l) => { await vestir(l); await p.evaluate((x) => window.__sala.jugar(x), l); };
-  const ver = () => p.evaluate(() => window.__sala.hechos);
+  // La página sabe cuándo sonó; el texto pasó por acá.
+  const ver = async () => { const h = await p.evaluate(() => window.__sala.hechos); h.filter((x) => x.texto === null).forEach((x, i) => { x.texto = dichos[i] ?? '?'; }); return h; };
   await new Promise((ok) => setTimeout(ok, 1500 / K));
   if (lineas) await jugar(lineas);
   else for (let i = 0; i < Number(op.libre); i++) {
@@ -117,6 +139,7 @@ async function partida(b, url, inicio, nombre, lineas) {
   await p.screenshot({ path: path.join(SALIDA, `${nombre}.png`) });
   const campanas = await p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('rol-ia:campana:')).map(([, v]) => JSON.parse(v)));
   await ctx.close();
+  if (audio.length) fs.writeFileSync(path.join(SALIDA, `${nombre}.pcm`), Buffer.concat(audio)); // lo que dijo, para escucharlo
   return { nombre, hechos, duracion, pedidos, errores, registro: campanas[0]?.registro ?? [] };
 }
 

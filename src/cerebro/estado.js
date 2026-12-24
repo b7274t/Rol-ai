@@ -1,6 +1,6 @@
 export const fichaVacia = () => ({
   nombre: '', apodos: [], especie: '', clase: '', subclase: '', nivel: 1, trasfondo: '', alineamiento: '',
-  personalidad: '',
+  personalidad: '', historia: '', genero: '', voz: '', habla: '', // habla: cómo suena, para quien le pone la voz
   caracteristicas: { fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
   ca: 10, velocidad: 30, vida: { actual: 0, max: 0 },
   competencias: [], ataques: [], rasgos: [],
@@ -8,6 +8,9 @@ export const fichaVacia = () => ({
   // Estado de juego
   recursos: [], dados: [], temporales: 0, condiciones: [], inspiracion: false, concentracion: '', muerte: { exitos: 0, fallos: 0 }, monedas: {},
 });
+
+/** Quién es, sin los números: se conserva cuando la ficha se hace de nuevo. */
+export const identidad = ({ nombre = '', apodos = [], personalidad = '', historia = '', genero = '', voz = '', habla = '' }) => ({ nombre, apodos, personalidad, historia, genero, voz, habla });
 
 const campanaNueva = (nombre) => ({
   id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, nombre, dm: 'DM', jugadores: [],

@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectarComando } from '../src/cerebro/comandos.js';
+import { turnoDeOtro, detectarComando } from '../src/cerebro/comandos.js';
 import { tirar } from '../src/cerebro/dados.js';
 import { Almacen } from '../src/cerebro/estado.js';
 import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibido } from '../src/cerebro/ficha.js';
 import { urlPdf } from '../src/cerebro/nivel20.js';
 import { Gemini } from '../src/cerebro/gemini.js';
 import { Cerebro } from '../src/cerebro/index.js';
-import { hablado, inventaTirada } from '../src/cerebro/jugador.js';
+import { acortar, guion, hablado, inventaTirada, instrucciones } from '../src/cerebro/jugador.js';
+import { Locutor } from '../src/cerebro/locutor.js';
+import { VOCES, vozDe } from '../src/cerebro/voces.js';
 
 const discoFalso = () => { const m = new Map(); return { getAllKeys: async () => [...m.keys()], getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => { m.set(k, v); } }; };
 const N = ['Kaelen Sombra', 'Kaelen', 'Kae'];
@@ -217,25 +219,25 @@ test('no se queda trabada narrando silencios ni copiándose', async () => {
 });
 
 test('reacciona: nombre mal oído, charla abierta, silencios, gente que no para de hablar y caídas de Gemini', async () => {
-  let eva = { le_hablan: false, ganas: 0, regla: '', prohibe: [] }, caidas = 0, n = 0;
-  const guion = { evaluar: () => eva, get texto() { return `Paso${++n}.`; }, antes: () => (caidas-- > 0 ? res(503, { error: { message: 'high demand' } }) : null) };
+  let eva = { para: 'otro', ganas: 0, regla: '', prohibe: [] }, caidas = 0, n = 0, pasa = false;
+  const guion = { evaluar: () => eva, get texto() { return pasa ? 'pasar' : `Paso${++n}.`; }, antes: () => (caidas-- > 0 ? res(503, { error: { message: 'high demand' } }) : null) };
   const m = await montar(guion, { espera: 40, esperaDirecta: 10, entreEvaluaciones: 60000, hueco: 60, tope: 120 });
   const oir = async (texto, ms = 80) => { await m.c.pedir('oir', { texto, quien: 'Ana' }); await dormir(ms); };
   await oir('qué lindo día'); // gasta la evaluación espontánea
   await oir('la puerta es de hierro'); assert.equal(m.dichos.length, 0);
-  eva = { ...eva, le_hablan: true };
+  eva = { ...eva, para: 'vos' };
   await oir('kalen abrí la puerta'); assert.equal(m.dichos.length, 1, 'un nombre parecido se mira enseguida');
   await oir('bueno pero apurate'); assert.equal(m.dichos.length, 2, 'lo que sigue a su respuesta no espera');
-  eva = { ...eva, le_hablan: false };
+  eva = { ...eva, para: 'otro' };
   caidas = 4; await oir('Kaelen escuchame', 150); assert.equal(m.dichos.length, 3, 'si Gemini se cae, prueba de nuevo');
   assert.deepEqual(m.avisos, []);
 
   await m.c.pedir('microfono', { activo: true }); await oir('se quedan en la sala', 900);
   assert.equal(m.dichos.length, 5, 'llena el silencio dos veces y después espera a que alguien hable');
-  await m.c.pedir('microfono', { activo: false }); await oir('sigue todo igual', 300);
-  assert.equal(m.dichos.length, 5, 'con el micrófono apagado no habla sola');
+  await m.c.pedir('microfono', { activo: false }); pasa = true; await oir('sigue todo igual', 300); pasa = false;
+  assert.equal(m.dichos.length, 5, 'con el micrófono apagado no habla sola, y si no era para ella puede pasar');
 
-  await m.c.pedir('oir', { texto: 'todos corran', quien: 'Lucas' }); eva = { ...eva, ganas: 9 };
+  await m.c.pedir('oir', { texto: 'todos corran', quien: 'Lucas' }); eva = { ...eva, para: 'todos', ganas: 9 };
   for (let i = 0; i < 25; i++) { await m.c.pedir('hablando'); await dormir(10); }
   await dormir(60);
   assert.equal(m.dichos.length, 6, 'si nadie se calla, igual reacciona');
@@ -243,7 +245,7 @@ test('reacciona: nombre mal oído, charla abierta, silencios, gente que no para 
 });
 
 test('si le hablan mientras piensa, contesta una sola vez y a lo último', async () => {
-  const m = await montar({ evaluar: () => ({ le_hablan: false, ganas: 9, regla: '', prohibe: [] }), texto: '' }, { espera: 10 });
+  const m = await montar({ evaluar: () => ({ para: 'todos', ganas: 9, regla: '', prohibe: [] }), texto: '' }, { espera: 10 });
   const vistos = [], original = m.ia.generar.bind(m.ia); let falla = 0;
   m.ia.generar = async (p) => {
     if (p.esquema) return original(p);
@@ -259,4 +261,90 @@ test('si le hablan mientras piensa, contesta una sola vez y a lo último', async
   await m.c.pedir('oir', { texto: 'cae otra viga', quien: 'Lucas' }); await dormir(50);
   await m.c.pedir('oir', { texto: 'Kaelen corré', quien: 'Ana' }); await dormir(400);
   assert.equal(m.dichos.length, 2, 'y si Gemini se cae ahí, no se pierde'); assert.deepEqual(m.avisos, []);
+});
+
+test('la voz: reusa la conexión, reintenta con otra si se cayó y descansa si falla', async () => {
+  const abiertas = [], bruma = { nombre: 'Bruma', genero: 'femenino', voz: 'es-419-tutor-9', habla: 'ronca' };
+  let muda = false;
+  const abrir = () => {
+    const ws = { enviado: [], close() { setTimeout(() => ws.onclose({ code: 1000 })); }, send(t) {
+      const d = JSON.parse(t); ws.enviado.push(d);
+      const contesta = (x) => setTimeout(() => ws.onmessage({ data: new TextEncoder().encode(JSON.stringify(x)).buffer }));
+      if (d.setup) return contesta({ setupComplete: {} });
+      if (muda === true || muda === ws) return undefined;
+      contesta({ serverContent: { modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] } } }); return contesta({ serverContent: { turnComplete: true } });
+    } };
+    abiertas.push(ws); setTimeout(() => ws.onopen()); return ws;
+  };
+  const l = new Locutor('clave', { abrir, espera: 40, descanso: 50 }), sono = []; const decir = (t, pj = bruma) => l.decir(pj, t, (d) => sono.push(d));
+  await decir('Hola.'); await decir('"Atrás."');
+  assert.equal(abiertas.length, 1); assert.equal(sono.length, 2);
+  const { setup } = abiertas[0].enviado[0]; assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'es-419-tutor-9'); assert.match(setup.systemInstruction.parts[0].text, /Suena así: ronca/);
+  await decir('Soy otro.', { ...bruma, voz: 'es-419-tutor-7' }); assert.equal(abiertas.length, 2, 'otra voz, otra conexión');
+  [, muda] = abiertas; await decir('¿Me oyen?', { ...bruma, voz: 'es-419-tutor-7' }); assert.equal(abiertas.length, 3, 'la conexión caída se cambia'); assert.equal(sono.length, 4);
+  muda = true; await assert.rejects(decir('Nada.'), /tardó/); await assert.rejects(decir('Nada.'), /descansando/);
+  await dormir(60); const t = decir('Me callan.'); setTimeout(() => l.callar(), 15); await t; // callarla no es una falla
+  muda = false; await decir('Sigo.'); assert.equal(sono.length, 5);
+  assert.equal(new Set(VOCES.map((x) => x.id)).size, VOCES.length); assert.equal(vozDe({ genero: 'masculino' }).genero, 'masculino'); assert.ok(vozDe({}));
+});
+
+test('un personaje de antes recibe historia y voz sin perder lo suyo', async () => {
+  const m = await montar({ evaluar: () => ({ historia: 'Naciste en un barco.', genero: 'masculino', voz: 'es-419-tutor-7', habla: 'pausada', personalidad: 'Otra.' }), texto: 'x' });
+  const { id } = m.c.mesa.c; m.c.mesa.c.personaje.personalidad = 'La mía.'; for (const k of ['historia', 'genero', 'voz', 'habla']) delete m.c.mesa.c.personaje[k];
+  await m.c.pedir('abrir', { id }); await dormir(30);
+  const { personaje: p } = m.c.mesa.c;
+  assert.deepEqual([p.personalidad, p.historia, p.voz], ['La mía.', 'Naciste en un barco.', 'es-419-tutor-7']);
+  assert.match(instrucciones(m.c.mesa.c), /# Tu historia\nNaciste en un barco/); assert.match(m.avisos.join(), /historia y voz propias/);
+});
+
+test('no monologa: corta en una oración entera y cierra las comillas', () => {
+  assert.equal(acortar('Me agacho. "Vengan."'), 'Me agacho. "Vengan."');
+  assert.equal(acortar('Uno dos tres. Cuatro cinco seis.', 4), 'Uno dos tres.');
+  assert.equal(acortar('Abro la puerta. "¡Quietos! Acá hay algo que no me gusta nada de nada."', 6), 'Abro la puerta. "¡Quietos!"');
+  assert.equal(hablado('“Atrás.”'), '"Atrás."');
+});
+
+test('marca lo que dice el personaje y saca las etiquetas', () => {
+  assert.equal(guion('HAGO: Me agacho.\nDIGO: «Vengan.»'), 'Me agacho. "Vengan."');
+  assert.equal(guion('**HAGO:** -\nJUEGO: Saqué diez.'), 'Saqué diez.');
+  assert.equal(guion('DIGO: No.'), '"No."');
+  assert.equal(guion('Abro la puerta. "¡Quietos!"'), 'Abro la puerta. "¡Quietos!"');
+  assert.equal(guion(null), '');
+});
+
+test('un "te toca" repetido mientras juega su turno no le da otro', async () => {
+  const m = await montar({ evaluar: () => ({ para: 'vos', ganas: 9, regla: '', prohibe: [] }), texto: '' }, { espera: 10, esperaDirecta: 5 });
+  const original = m.ia.generar.bind(m.ia); let n = 0;
+  m.ia.generar = async (p) => {
+    if (p.esquema) return original(p);
+    await dormir(60);
+    return { modelo: 'x', contenido: {}, texto: `Turno ${++n}.`, llamadas: n === 1 ? [{ name: 'tirar_dado', args: { expresion: '1d20', motivo: 'Ataque' } }] : [] };
+  };
+  await m.c.pedir('oir', { texto: 'Kaelen, ¿qué hacés?', quien: 'Lucas' }); await dormir(40);
+  await m.c.pedir('oir', { texto: 'Kaelen, te toca a vos', quien: 'Lucas' }); await dormir(400);
+  assert.deepEqual(m.dichos, ['Turno 2.']);
+  m.c.cerrar();
+});
+
+test('el turno de otro no gasta pedidos y corta la charla con el personaje', async () => {
+  const otros = ['Ana', 'Tormund'], es = (t) => turnoDeOtro(t, ['Kaelen'], otros);
+  assert.ok(es('Tormund, vas vos')); assert.ok(es('Bueno, seguimos. Tormund, el guardia te corta el paso, ¿qué hacés?'));
+  for (const t of ['Tormund te pregunta qué pensás', 'Tormund, ayudá a Kaelen, ¿qué hacés?', 'Tormund abre la puerta', '¿Qué hacen?']) assert.ok(!es(t), t);
+
+  const m = await montar({ evaluar: () => ({ para: 'otro', ganas: 9, regla: '', prohibe: [] }), texto: 'Voy.' }, { espera: 10, esperaDirecta: 5, entreEvaluaciones: 5 });
+  await m.c.pedir('ajustes', { jugadores: ['Ana, que juega a Tormund'] });
+  let n = 0; const original = m.ia.generar.bind(m.ia); m.ia.generar = (p) => { n += 1; return original(p); };
+  await m.c.pedir('oir', { texto: 'Tormund, ¿qué hacés?', quien: 'Lucas' }); await dormir(60);
+  assert.equal(n, 0); assert.equal(m.est.registro.at(-1).texto, 'Tormund, ¿qué hacés?');
+  m.c.cerrar();
+});
+
+test('dice la tirada sin otro pedido, si la frase trae el lugar del número', async () => {
+  const m = await montar({ evaluar: () => ({ para: 'otro', ganas: 0, regla: '', prohibe: [] }), texto: '' });
+  let n = 0, args;
+  m.ia.generar = async () => ({ modelo: 'x', contenido: {}, texto: '¡Crítico!', llamadas: n++ ? [] : [{ name: 'tirar_dado', args }] });
+  const actuar = (a) => { n = 0; args = { motivo: 'Percepción', decir: 'HAGO: Miro.\nJUEGO: Saqué {total}.', ...a }; return m.c.jugador.actuar(m.est, { modo: 'directo', alUsar: (_, t) => m.est.registro.push({ quien: 'Sistema', texto: t, tipo: 'sistema' }) }); };
+  assert.match(await actuar({ expresion: '1d4+12' }), /^Miro\. Saqué 1[3-6]\.$/); assert.equal(n, 1);
+  assert.equal(await actuar({ expresion: '1d4+12', decir: 'JUEGO: Tiro.' }), '¡Crítico!'); assert.equal(n, 2);
+  m.c.cerrar();
 });

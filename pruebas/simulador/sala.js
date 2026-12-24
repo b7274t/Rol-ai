@@ -43,6 +43,17 @@
     speak(m) { cola.push(m); if (cola.length === 1) avanzar(); }, cancel() { cola.length = 0; },
   } });
 
+  // El parlante propio de la app: suena lo que dura el audio que le llega.
+  let pista = null; const alVolumen = [];
+  const soltar = (p) => { if (ia === p?.ia) { ia.fin = ya(); ia = null; } if (pista === p) pista = null; };
+  window.__parlante = {
+    addListener: (n, f) => { alVolumen.push(f); return { remove() {} }; },
+    empezar() { soltar(pista); ia = { tipo: 'ia', texto: null, ini: ya(), encima: !!hablando }; hechos.push(ia); pista = { ia, hasta: ya() + 0.25 }; },
+    agregar(b) { if (pista) { pista.hasta = Math.max(pista.hasta, ya()) + (b.length * 0.75) / 48000; alVolumen.forEach((f) => f({ valor: 0.6 })); } },
+    async terminar() { const p = pista; while (p && p === pista && ya() < p.hasta) await dormir(0.05); soltar(p); },
+    parar() { soltar(pista); },
+  };
+
   let hablando = null;
   async function decir(l, repite = false) {
     while (ia) await dormir(0.1);

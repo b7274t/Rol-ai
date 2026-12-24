@@ -210,6 +210,7 @@ function Rasgos({ pj, f, setVer }) {
       <Seccion titulo="Quién es" nota={[f.nombreTrasfondo, pj.alineamiento].filter(Boolean).join(', ') || undefined}>
         <Text style={e.texto}>{pj.personalidad || 'Sin personalidad escrita. Se agrega en Editar, Identidad.'}</Text>
       </Seccion>
+      {pj.historia ? <Seccion titulo="Su historia"><Text style={e.texto}>{pj.historia}</Text></Seccion> : null}
     </>
   );
 }

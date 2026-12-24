@@ -28,6 +28,11 @@ appId: com.damico.rolia
 - extendedWaitUntil: { visible: "Escuela de Evocación", timeout: 10000 }
 - takeScreenshot: 03d-elegir
 - tapOn: "Cerrar"
+- swipe: { from: { text: "Características.*" }, direction: LEFT, optional: true }
+- tapOn: { text: "Identidad", optional: true }
+- scrollUntilVisible: { element: "Neutra", optional: true }
+- tapOn: { text: "Neutra", optional: true }
+- takeScreenshot: 03d2-voz
 - tapOn: "Volver"
 - tapOn: "Tiradas"
 - takeScreenshot: 03g-tiradas

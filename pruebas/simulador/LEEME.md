@@ -12,7 +12,11 @@ npm run simular -- --partidas=combate           # solo algunas; están en partid
 npm run simular -- --app=../otra-copia          # mide otra versión de la app, para comparar
 ```
 
-La clave se lee del entorno y no llega a la app ni a los resultados. Cada corrida con Gemini usa unos 60 pedidos, casi todos de los modelos livianos.
+La clave se lee del entorno y no llega a la app ni a los resultados. Cada corrida con Gemini usa unos 70 pedidos, casi todos de los modelos livianos. La voz también es la de verdad: lo que dijo queda en un `.pcm` por partida (16 bits, 24000 Hz, mono).
+
+## Examen corto
+
+`GEMINI_API_KEY=... node pruebas/simulador/examen.mjs` le presenta 22 situaciones sueltas y revisa si describe, interpreta, canta la tirada o se calla cuando corresponde. Tarda un minuto. Si aparece "Se agotó por ahora el cupo", esperá un minuto y repetí esas con su letra, por ejemplo `examen.mjs n`.
 
 ## Con voces
 

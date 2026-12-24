@@ -6,7 +6,7 @@ import { bajarPdf, urlPersonaje } from './nivel20.js';
 import { actualizarFicha, cambiarEstado, cambiarVida, descansar, lanzarHechizo, usarRecurso } from './ficha.js';
 import { tirar } from './dados.js';
 import { aplicar, editarHoja, hojaNueva, recibirEquipo, tirarCaracteristicas } from './hoja.js';
-import { fichaVacia } from './estado.js';
+import { fichaVacia, identidad } from './estado.js';
 import { catalogo } from './catalogo.js';
 import { leerContenido, leerIndice, TIPOS } from './libros.js';
 
@@ -65,12 +65,15 @@ export class Cerebro {
     const campana = this.almacen.obtener(id);
     if (!campana) throw new Error('Esa campaña no existe');
     this.cerrar();
+    campana.personaje = { ...fichaVacia(), ...campana.personaje }; // las campañas viejas no tienen los campos nuevos
     const mesa = new Mesa({
       campana, almacen: this.almacen, jugador: this.jugador, ...this.tiempos,
       emitir: (e, d) => { if (this.mesa === mesa) this.emitir(e, e === 'campana' ? JSON.parse(JSON.stringify(d)) : d); },
     });
     this.mesa = mesa;
     mesa.publicar();
+    // A un personaje de antes le faltan la voz y la historia: se las da la IA. Si no hay internet, será la próxima.
+    if (campana.personaje.nombre && !campana.personaje.voz) this.pedir('completar').catch((e) => console.warn('completar:', e.message));
     return campana.id;
   }
 
@@ -103,10 +106,15 @@ export class Cerebro {
         if (p && d.aceptar) mesa.aceptarRegla(p);
         return mesa.publicar();
       }
+      case 'completar': {
+        const listo = await this.jugador.completar(c);
+        if (this.mesa === mesa) this.emitir('aviso', listo);
+        return mesa.publicar();
+      }
       case 'ficha': actualizarFicha(c, d.cambios); return mesa.publicar();
       // El creador: la persona y la IA cambian la misma hoja.
       case 'hoja': {
-        if (d.nueva) { const { nombre, apodos, personalidad } = d.vacia ? {} : c.personaje; c.personaje = { ...fichaVacia(), nombre: nombre ?? '', apodos: apodos ?? [], personalidad: personalidad ?? '' }; c.hoja = hojaNueva(); }
+        if (d.nueva) { c.personaje = { ...fichaVacia(), ...(!d.vacia && identidad(c.personaje)) }; c.hoja = hojaNueva(); }
         if (!c.hoja) throw new Error('Esta ficha es importada: pasala al creador para editarla.');
         if (d.tirar) tirarCaracteristicas(c);
         const errores = d.cambios ? editarHoja(c, this.jugador.cat, d.cambios) : [];
@@ -140,7 +148,7 @@ export class Cerebro {
         // El enlace se guarda antes de bajar el PDF: si el personaje es privado, igual sirve para verlo.
         if (d.enlace) { c.nivel20 = urlPersonaje(d.enlace); mesa.publicar(); }
         const pdf = d.pdf ?? await bajarPdf(d.enlace, this.traer);
-        const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si es el mismo de la ficha actual, conservá su personalidad y sus apodos. Si no tiene personalidad, creale una acorde a su historia.', pdf);
+        const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si es el mismo de la ficha actual, conservá su identidad. Lo que no traiga de personalidad, historia, género, voz y habla, inventalo acorde a lo demás.', pdf);
         mesa.publicar();
         return mensaje;
       }

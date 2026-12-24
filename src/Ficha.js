@@ -14,7 +14,7 @@ import { CLARO as C, LETRA as F } from './tema';
 const NOMBRES = { fue: 'Fue', des: 'Des', con: 'Con', int: 'Int', sab: 'Sab', car: 'Car' };
 
 /** La pestaña Ficha: el creador de personajes, que usan la persona y la IA. */
-export function Ficha({ c, cat, libros, pedir, mandar, alAviso, tono, setTono }) {
+export function Ficha({ c, cat, libros, pedir, mandar, alAviso, hablar }) {
   const pj = c.personaje;
   const [vista, setVista] = useState('Hoja');
   const [parte, setParte] = useState('General');
@@ -76,7 +76,7 @@ export function Ficha({ c, cat, libros, pedir, mandar, alAviso, tono, setTono })
     return verWeb ? <Nivel20 {...{ c, pedir, alAviso, pestanas }} ocupado={!!ocupado} alActualizar={() => trabajar('nivel20', 'nivel20', { enlace: c.nivel20 })} />
       : <Importar {...{ c, pestanas, ocupado, trabajar, alAviso }} alVer={() => setVerWeb(true)} />;
   }
-  if (f && vista === 'Editar') return <Editor {...{ c, f, cat, pedir, alAviso, paso, setPaso, tono, setTono, pestanas }}>{pedirIA}</Editor>;
+  if (f && vista === 'Editar') return <Editor {...{ c, f, cat, pedir, alAviso, paso, setPaso, hablar, pestanas }}>{pedirIA}</Editor>;
   if (f) return <Hoja {...{ c, f, cat, pedir, alAviso, editar, pestanas, parte, setParte }} />;
 
   if (!pj.nombre) {
@@ -96,7 +96,7 @@ export function Ficha({ c, cat, libros, pedir, mandar, alAviso, tono, setTono })
       </View>
     );
   }
-  return <Importada {...{ c, mandar, tono, setTono, pestanas, ocupado }} alPasar={() => trabajar('rehacer', 'pedirFicha', { rehacer: true })}>{pedirIA}</Importada>;
+  return <Importada {...{ c, mandar, hablar, trabajar, pestanas, ocupado }} alPasar={() => trabajar('rehacer', 'pedirFicha', { rehacer: true })}>{pedirIA}</Importada>;
 }
 
 function Importar({ c, pestanas, ocupado, trabajar, alAviso, alVer }) {
@@ -131,7 +131,7 @@ function Importar({ c, pestanas, ocupado, trabajar, alAviso, alVer }) {
 }
 
 /** Ficha traída de Nivel20: se muestra tal cual, sin recalcular. */
-function Importada({ c, mandar, tono, setTono, pestanas, ocupado, alPasar, children }) {
+function Importada({ c, mandar, hablar, trabajar, pestanas, ocupado, alPasar, children }) {
   const pj = c.personaje;
   const guardar = (cambios) => mandar('ficha', { cambios });
   return (
@@ -158,8 +158,10 @@ function Importada({ c, mandar, tono, setTono, pestanas, ocupado, alPasar, child
           <Campo rotulo="Nombre" valor={pj.nombre} alGuardar={(nombre) => guardar({ nombre })} />
           <Campo rotulo="También responde a (separado por comas)" valor={pj.apodos.join(', ')} alGuardar={(t) => guardar({ apodos: t.split(',').map((x) => x.trim()).filter(Boolean) })} />
           <Campo rotulo="Personalidad" multiline valor={pj.personalidad} alGuardar={(personalidad) => guardar({ personalidad })} />
-          <Voz tono={tono} setTono={setTono} />
+          <Campo rotulo="Historia" multiline valor={pj.historia} alGuardar={(historia) => guardar({ historia })} />
+          {pj.historia ? null : <Boton titulo="Que la IA invente su historia" ocupado={ocupado === 'historia'} desactivado={!!ocupado} alTocar={() => trabajar('historia', 'completar')} />}
         </Seccion>
+        <Voz {...{ pj, guardar, hablar }} />
         <Lista titulo="Ataques" items={pj.ataques.map((a) => `${a.nombre}: ${conSigno(a.bono)}, ${a.danio}`)} />
         <Lista titulo="Espacios de conjuro" items={Object.entries(pj.espacios).map(([n, x]) => `Nivel ${n}: quedan ${x.max - x.usados} de ${x.max}`)} />
         <Lista titulo="Hechizos" items={pj.hechizos.map((h) => `${h.nombre} (${h.nivel ? `nivel ${h.nivel}` : 'truco'})`)} />

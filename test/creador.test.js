@@ -147,11 +147,12 @@ const contestar = (t) => ({ elecciones: [...t.matchAll(/^- (\S+) \| .*?, elegí 
 
 test('la IA arma el personaje en el creador y después lo sube de nivel', async () => {
   const m = await conGuion([
-    { nombre: 'Bruma', personalidad: 'Desconfiada.', raza: 'Alto elfo', clases: [{ clase: 'Mago', nivel: 3 }], trasfondo: 'Acólito', caracteristicas: { metodo: 'estandar', int: 15, des: 14, con: 13, sab: 12, car: 10, fue: 9 } },
+    { nombre: 'Bruma', personalidad: 'Desconfiada.', historia: 'Creciste en un faro.', genero: 'femenino', voz: 'es-419-podcaster-9', habla: 'ronca', raza: 'Alto elfo', clases: [{ clase: 'Mago', nivel: 3 }], trasfondo: 'Acólito', caracteristicas: { metodo: 'estandar', int: 15, des: 14, con: 13, sab: 12, car: 10, fue: 9 } },
     { caracteristicas: { metodo: 'estandar', int: 15, des: 14, con: 13, sab: 12, car: 10, fue: 8 } }, contestar, contestar, contestar,
   ]);
   await m.c.pedir('ajustes', { prohibidos: ['Descarga de fuego'] });
   assert.equal(await m.c.pedir('pedirFicha', { pedido: 'Creá una maga' }), 'Personaje listo: Bruma, Mago, nivel 3.');
+  assert.equal(m.est.personaje.historia, 'Creciste en un faro.'); assert.equal(m.est.personaje.voz, 'es-419-podcaster-9');
   assert.match(m.vistos[1], /Hay que repartir 15, 14/, 'el error vuelve a la IA'); assert.doesNotMatch(m.vistos.join(), /Descarga de fuego.*Opciones/);
   assert.ok(m.est.personaje.equipo.length > 3 && m.est.personaje.hechizos.length > 6 && !m.est.personaje.hechizos.some((h) => h.nombre === 'Descarga de fuego'));
 

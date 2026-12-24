@@ -1,6 +1,7 @@
 import { normalizar } from './comandos.js';
 import { fichaVacia } from './estado.js';
 import { tirar } from './dados.js';
+import { GENEROS, VOCES } from './voces.js';
 
 const raiz = (t) => normalizar(t).split(' ').map((p) => p.replace(/e?s$/, '').replace(/e$/, '')).join(' ');
 
@@ -15,9 +16,10 @@ const texto = (v, max = 200) => String(v ?? '').slice(0, max);
 const lista = (v, f) => (Array.isArray(v) ? v.slice(0, 200).map(f).filter(Boolean) : []);
 const objeto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
-const LIMPIAR = {
+export const LIMPIAR = {
   nombre: (v) => texto(v, 60), especie: (v) => texto(v, 60), clase: (v) => texto(v, 80), subclase: (v) => texto(v, 80),
-  trasfondo: (v) => texto(v, 80), alineamiento: (v) => texto(v, 40), personalidad: (v) => texto(v, 3000),
+  trasfondo: (v) => texto(v, 80), alineamiento: (v) => texto(v, 40), personalidad: (v) => texto(v, 3000), historia: (v) => texto(v, 4000),
+  genero: (v) => (GENEROS.includes(v) ? v : ''), voz: (v) => VOCES.find((x) => x.id === v)?.id ?? '', habla: (v) => texto(v, 400),
   nivel: (v, a) => entero(v, 1, 20, a.nivel), ca: (v, a) => entero(v, 1, 40, a.ca), velocidad: (v, a) => entero(v, 0, 200, a.velocidad),
   caracteristicas: (v, a) => Object.fromEntries(Object.entries(a.caracteristicas).map(([k, x]) => [k, entero(objeto(v)[k], 1, 30, x)])),
   vida: (v, a) => {

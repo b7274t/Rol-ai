@@ -27,6 +27,9 @@ function useTirada(registro) {
   return dado;
 }
 
+/** Lo que hace el personaje va más apagado que lo que dice, que viene entre comillas. */
+const Dicho = ({ texto }) => (texto.includes('"') ? texto.split(/("[^"]*"?)/).filter(Boolean).map((x, i) => <Text key={i} style={!x.startsWith('"') && { color: C.tenue }}>{x}</Text>) : texto);
+
 export function Mesa({ c, voz, estado, escuchando, setEscuchando, quien, setQuien, enviar, mandar, verCharla, setVerCharla }) {
   const [t, setT] = useState('');
   const [zona, setZona] = useState({ width: 0, height: 0 });
@@ -67,7 +70,7 @@ export function Mesa({ c, voz, estado, escuchando, setEscuchando, quien, setQuie
           renderItem={({ item: r }) => r.tipo === 'sistema'
             ? <Text style={s.sistema}>{r.texto}</Text>
             : r.tipo === 'personaje'
-              ? <Text style={s.dichoCharla}>{r.texto}</Text>
+              ? <Text style={s.dichoCharla}><Dicho texto={r.texto} /></Text>
               : <Text style={e.texto}><Text style={{ color: C.tenue }}>{r.quien}: </Text>{r.texto}</Text>}
           ListFooterComponent={voz.parcial ? <Text style={[e.texto, { color: C.tenue }]}>{voz.parcial}…</Text> : null} />
       ) : (
@@ -86,7 +89,7 @@ export function Mesa({ c, voz, estado, escuchando, setEscuchando, quien, setQuie
             <Text style={{ color: COLOR[animo], fontSize: 17, fontFamily: F.titulo }}>{situacion}</Text>
             {voz.parcial
               ? <Text style={[s.frase, { color: C.tenue }]} numberOfLines={3} ellipsizeMode="head">{voz.parcial}</Text>
-              : <Text style={s.frase} numberOfLines={5}>{dicho?.texto ?? (pj.nombre ? `Prendé el micrófono y decí "vas vos, ${nombre}".` : 'Primero armá el personaje en la pestaña Ficha.')}</Text>}
+              : <Text style={s.frase} numberOfLines={5}>{dicho ? <Dicho texto={dicho.texto} /> : (pj.nombre ? `Prendé el micrófono y decí "vas vos, ${nombre}".` : 'Primero armá el personaje en la pestaña Ficha.')}</Text>}
           </View>
         </View>
       )}

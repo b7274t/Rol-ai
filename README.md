@@ -28,9 +28,17 @@ El APK va firmado con la clave de pruebas de Expo: sirve para uso personal, no p
 
 No hace falta decir una frase exacta: contesta si le hablan aunque el micrófono entienda mal su nombre, sigue la charla después de hablar, opina cuando el DM le pregunta al grupo y, con el micrófono prendido, hace algo por su cuenta si la mesa se queda callada. En **Campaña, Iniciativa propia** se elige cuánto: con "Solo si lo llaman" no se mete nunca.
 
-En la mesa usa los modelos livianos de Gemini, que contestan en un segundo y tienen más cupo gratuito. Los grandes dan 20 pedidos por día cada uno: quedan de respaldo y para crear personajes y leer libros.
+Cuando le preguntan qué hace, describe su acción; cuando le hablan, contesta como el personaje. En la charla, lo que dice va entre comillas y lo que hace, más apagado.
+
+En la mesa usa los modelos livianos de Gemini, que contestan en un segundo y dan 500 pedidos gratis por día cada uno: entre los dos alcanzan para unas dos horas de juego sin pausas, y se renuevan a la medianoche de California. Los grandes dan 20 pedidos por día cada uno: quedan de respaldo y para crear personajes y leer libros.
 
 Una regla se aplica directamente si en "Habla" está marcado el DM. Si no, pide confirmación en Campaña.
+
+## Su historia y su voz
+
+Al crear el personaje, la IA le inventa una historia propia y le elige una voz según su género, edad y carácter. A los que ya tenías se las da la primera vez que abrís la campaña. En **Ficha, Editar, Identidad** se cambian: hay 18 voces argentinas (femeninas, masculinas y neutras), se escuchan al tocarlas, y en "Cómo la actúa" escribís el tono, por ejemplo "ronca y lenta".
+
+La voz la genera Gemini en el momento y empieza a sonar mientras llega. Si no hay señal o Google no contesta, esa frase la dice la voz del celular, que suena más robótica.
 
 ## El creador de personajes
 
@@ -48,7 +56,7 @@ Esta obra incluye materiales extraídos del Documento de referencia del sistema 
 ## Límites
 
 - Necesita internet. Si se agota el cupo gratuito de un modelo, pasa a otro; si se agotan todos, avisa.
-- El texto de la mesa va a Gemini, y en el plan gratuito Google puede usarlo para mejorar sus productos. El audio lo transcribe el servicio de voz de Google. Avisale a la mesa.
+- El texto de la mesa y lo que dice el personaje van a Gemini, y en el plan gratuito Google puede usarlo para mejorar sus productos. El audio lo transcribe el servicio de voz de Google. Avisale a la mesa.
 - No distingue las voces solo: marcá quién habla, o dejá "Cualquiera".
 - La escucha continua necesita Android 13 o más nuevo, con la app abierta y la pantalla prendida.
 - De Nivel20 solo se lee: la app no cambia nada en tu cuenta. Una ficha importada se muestra tal cual, hasta que la pases al creador.
@@ -58,6 +66,7 @@ Esta obra incluye materiales extraídos del Documento de referencia del sistema 
 
 - Comandos de voz: `src/cerebro/comandos.js`
 - Forma de jugar e iniciativa: `src/cerebro/jugador.js`
+- Voces y cómo se actúan: `src/cerebro/voces.js`; la conexión: `src/cerebro/locutor.js`; el parlante de Android: `modules/parlante`
 - Cálculo del personaje: `src/cerebro/hoja.js`; lo que hace cada rasgo en números: `src/cerebro/mecanicas.js`
 - Textos de las reglas: `src/datos`, generados del PDF oficial con `herramientas/reglas.py`
 - Lectura de libros: `src/cerebro/libros.js`

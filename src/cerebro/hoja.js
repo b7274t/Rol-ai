@@ -1,7 +1,7 @@
 // El creador de personajes: guarda lo que se eligió, dice qué falta decidir y calcula la ficha con las reglas de D&D 5e.
 // c.hoja son las decisiones; c.personaje es el resultado que usa la partida, más lo que cambia al jugar (vida, espacios, objetos).
 import { ide, CAR, HABILIDADES, IDIOMAS, ALINEAMIENTOS, LISTAS } from './catalogo.js';
-import { estaProhibido } from './ficha.js';
+import { estaProhibido, LIMPIAR } from './ficha.js';
 
 export const CARS = Object.keys(CAR);
 export const ESTANDAR = [15, 14, 13, 12, 10, 8];
@@ -419,7 +419,7 @@ export function editarHoja(c, cat, d) {
 
   if (d.nombre !== undefined) p.nombre = texto(d.nombre, 60);
   if (Array.isArray(d.apodos)) p.apodos = d.apodos.slice(0, 20).map((x) => texto(x, 40)).filter(Boolean);
-  if (d.personalidad !== undefined) p.personalidad = texto(d.personalidad, 3000);
+  for (const k of ['personalidad', 'historia', 'genero', 'voz', 'habla']) if (d[k] !== undefined) p[k] = LIMPIAR[k](String(d[k] ?? '').trim());
   if (d.alineamiento !== undefined) p.alineamiento = ALINEAMIENTOS.find((x) => ide(x) === ide(d.alineamiento)) ?? texto(d.alineamiento, 40);
   if (d.raza) probar(() => {
     // Puede venir la subraza sola: "alto elfo"

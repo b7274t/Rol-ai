@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, Text, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -27,7 +26,6 @@ function Principal() {
   const [quien, setQuien] = useState('');
   const [verCharla, setVerCharla] = useState(false);
   const [fuentes, sinFuentes] = useFonts({ ChakraPetch_500Medium, ChakraPetch_600SemiBold, Montserrat_500Medium, Montserrat_600SemiBold });
-  const [tono, setTonoLocal] = useState(1);
   const voz = useRef(null);
   const ultimoParcial = useRef(0);
 
@@ -36,9 +34,9 @@ function Principal() {
   const mandar = useCallback((evento, d) => con.pedir(evento, d).catch((x) => setAviso(x.message)), [con.pedir]);
 
   voz.current = useVoz({
-    activo: escuchando && !!c, tono,
+    activo: escuchando && !!c, pj: c?.personaje ?? {}, locutor: con.locutor,
     nombres: c ? [c.personaje.nombre, ...c.personaje.apodos, c.dm, ...c.jugadores].filter(Boolean) : [],
-    alFrase: (texto) => mandar('oir', { texto, quien }),
+    alFrase: (texto, sigue) => mandar('oir', { texto, quien, sigue }),
     alParcial: () => {
       if (Date.now() - ultimoParcial.current < 700) return;
       ultimoParcial.current = Date.now();
@@ -49,8 +47,6 @@ function Principal() {
   });
 
   useEffect(() => { if (c?.id) mandar('microfono', { activo: escuchando }); }, [escuchando, c?.id, mandar]);
-  useEffect(() => { AsyncStorage.getItem('rol-ia:tono').then((v) => v && setTonoLocal(Number(v))).catch(() => {}); }, []);
-  const setTono = (v) => { setTonoLocal(v); AsyncStorage.setItem('rol-ia:tono', String(v)).catch(() => {}); };
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(''), 9000); return () => clearTimeout(t); }, [aviso]);
   const salir = () => { setEscuchando(false); setQuien(''); setPestana('Mesa'); con.salir(); };
 
@@ -59,7 +55,7 @@ function Principal() {
   else if (!con.conClave) pantalla = <PonerClave alGuardar={con.guardarClave} alAviso={setAviso} />;
   else if (!c) pantalla = <Campanas con={con} alAviso={setAviso} />;
   else if (pestana === 'Mesa') pantalla = <Mesa {...{ c, estado: con.estado, voz: voz.current, escuchando, setEscuchando, quien, setQuien, mandar, verCharla, setVerCharla }} enviar={(texto) => mandar('oir', { texto, quien })} />;
-  else if (pestana === 'Ficha') pantalla = <Ficha {...{ c, cat: con.cat, libros: con.libros, pedir: con.pedir, mandar, tono, setTono }} alAviso={setAviso} />;
+  else if (pestana === 'Ficha') pantalla = <Ficha {...{ c, cat: con.cat, libros: con.libros, pedir: con.pedir, mandar, hablar: voz.current.hablar }} alAviso={setAviso} />;
   else pantalla = <Campana c={c} mandar={mandar} alSalir={salir} diagnostico={con.diagnostico} />;
 
   const clara = !!c && pestana === 'Ficha', t = clara ? CLARO : C; // solo la Ficha es clara

@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Cerebro } from './cerebro/index.js';
 import { Gemini } from './cerebro/gemini.js';
+import { Locutor } from './cerebro/locutor.js';
 
 const CLAVE = 'gemini-clave', ULTIMA = 'rol-ia:ultima';
 
@@ -13,15 +14,18 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
   const [estado, setEstado] = useState('escuchando');
   const [biblioteca, setBiblioteca] = useState({ cat: null, libros: [] });
   const cerebro = useRef(null);
+  const locutor = useRef(null);
   const avisos = useRef({});
   avisos.current = { alDecir, alCallar, alAviso };
 
   const encender = useCallback(async (ia) => {
+    locutor.current?.callar();
+    locutor.current = new Locutor(ia.clave, { apuntar: (t) => ia.apuntar(t) });
     const c = new Cerebro({
       disco: AsyncStorage, ia,
       emitir: (e, d) => {
         if (e === 'campana') setCampana(d);
-        else if (e === 'estado') setEstado(d);
+        else if (e === 'estado') { setEstado(d); if (d === 'pensando') locutor.current.preparar(c.mesa.c.personaje); }
         else if (e === 'catalogo') setBiblioteca(d);
         else if (e === 'decir') avisos.current.alDecir(d);
         else if (e === 'callar') avisos.current.alCallar();
@@ -66,5 +70,5 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
 
   const diagnostico = () => cerebro.current?.jugador.ia.diario.join('\n') ?? '';
 
-  return { ...biblioteca, diagnostico, listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
+  return { ...biblioteca, locutor: locutor.current, diagnostico, listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
 }

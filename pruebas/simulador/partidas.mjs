@@ -15,6 +15,8 @@ export const PERSONAJE = {
     ['mago:preparados', 'Dormir', 'Escudo', 'Manos ardientes', 'Proyectil mágico', 'Esfera de llamas', 'Paso brumoso'],
     ['acolito:idiomas', 'Gigante', 'Goblin'],
   ].map(([clave, ...valores]) => ({ clave, valores })),
+  historia: 'Creciste en Puerto Niebla, hija de Ilsa, que copiaba mapas para los barcos. Con tu hermana Lía aprendieron magia a escondidas, robándole libros al templo donde servías de acólita. A los quince, Lía te encerró en un sótano por un juego y se olvidó de vos dos días: desde entonces no soportás la oscuridad, y nunca se lo dijiste a nadie. Hace tres semanas ella aceptó guiar a unos enanos hasta las minas de Phandelver y no volvió. Le debés plata a Corvo, el prestamista que te pagó el viaje.',
+  genero: 'femenino', voz: 'es-419-podcaster-9', habla: 'grave y sarcástica, arrastra las palabras cuando se burla',
   personalidad: 'Sos una maga curiosa y sarcástica. Buscás a tu hermana Lía, que desapareció en estas minas. Te da pánico la oscuridad total y no lo admitís. No soportás que decidan sin escucharte. Confiás en Tormund, el paladín de Ana, y desconfiás de Pip, el pícaro de Tomi, porque te debe plata.',
 };
 

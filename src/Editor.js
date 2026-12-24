@@ -6,19 +6,22 @@ import { Pasos } from './Hoja';
 import { ALINEAMIENTOS, CAR } from './cerebro/catalogo.js';
 import { estaProhibido } from './cerebro/ficha.js';
 import { CARS, conSigno, ESTANDAR, METODOS, mod, MONEDAS, pasoDe, puntosUsados } from './cerebro/hoja.js';
+import { GENEROS, VOCES, vozDe } from './cerebro/voces.js';
 import { CLARO as C, LETRA as F } from './tema';
 
 export const PASOS = [['raza', 'Raza'], ['clase', 'Clase'], ['caracteristicas', 'Características'], ['trasfondo', 'Trasfondo'], ['equipo', 'Equipo'], ['conjuros', 'Conjuros'], ['identidad', 'Identidad']];
 const SUMAS = [['Nada', ''], ['CA', 'ca'], ['PG', 'vida'], ['Salvaciones', 'salv'], ['Velocidad (pies)', 'velocidad'], ['Iniciativa', 'iniciativa'], ...CARS.map((k) => [CAR[k], k])];
 
 /** El creador paso a paso. Cada cambio se guarda al momento y recalcula todo. */
-export function Editor({ c, f, cat, pedir, alAviso, paso, setPaso, tono, setTono, pestanas, children }) {
+export function Editor({ c, f, cat, pedir, alAviso, paso, setPaso, hablar, pestanas, children }) {
   const { hoja, personaje: pj } = c;
   const [panel, setPanel] = useState(null);
   const guardar = (cambios, mas) => pedir('hoja', { cambios, ...mas }).then(() => true, (x) => { alAviso(x.message); return false; });
   const prohibido = (o) => { const p = estaProhibido(c, o.nombre); return p ? 'Prohibido en esta campaña' : o.ya ? 'Ya lo tiene' : ''; };
   const elegir = (d) => setPanel({ motivo: prohibido, ...d });
   const cerrar = () => setPanel(null);
+  const [inventando, setInventando] = useState(false);
+  const inventar = () => { setInventando(true); pedir('completar').catch((x) => alAviso(x.message)).finally(() => setInventando(false)); };
 
   const decisiones = f.decisiones.filter((d) => pasoDe(d, hoja) === paso);
   const Decisiones = decisiones.length ? <View style={{ gap: 8, paddingBottom: 12 }}>{decisiones.map((d) => <Decision key={d.clave} d={d} alTocar={() => elegir({
@@ -109,8 +112,12 @@ export function Editor({ c, f, cat, pedir, alAviso, paso, setPaso, tono, setTono
           <Campo rotulo="Personalidad" multiline valor={pj.personalidad} alGuardar={(personalidad) => guardar({ personalidad })} />
           <Text style={e.rotulo}>Alineamiento</Text>
           <View style={s.chips}>{ALINEAMIENTOS.map((x) => <Chip key={x} titulo={x} activo={pj.alineamiento === x} alTocar={() => guardar({ alineamiento: x })} />)}</View>
-          <Voz tono={tono} setTono={setTono} />
         </Seccion>
+        <Seccion titulo="Historia" nota="Lo que vivió antes de la campaña. La usa para decidir y para contar cosas suyas.">
+          <Campo rotulo="Trasfondo propio" multiline valor={pj.historia} alGuardar={(historia) => guardar({ historia })} />
+          {pj.historia ? null : <Boton titulo="Que la IA la invente" ocupado={inventando} desactivado={inventando || !pj.nombre} alTocar={inventar} />}
+        </Seccion>
+        <Voz {...{ pj, guardar, hablar }} />
         <Extras hoja={hoja} guardar={guardar} />
         <Boton titulo="Empezar de cero" tipo="peligro" alTocar={() => Alert.alert('¿Borrar este personaje?', 'Se pierden todas sus elecciones, su equipo y su personalidad.', [
           { text: 'Cancelar', style: 'cancel' }, { text: 'Borrar', style: 'destructive', onPress: () => guardar(undefined, { nueva: true, vacia: true }).then((ok) => ok && setPaso('raza')) }])} />
@@ -248,12 +255,19 @@ function Extras({ hoja, guardar }) {
   );
 }
 
-export const Voz = ({ tono, setTono }) => (
-  <>
-    <Text style={e.rotulo}>Voz</Text>
-    <View style={e.fila}>{[['Grave', 0.75], ['Normal', 1], ['Aguda', 1.3]].map(([n, v]) => <Chip key={n} titulo={n} activo={tono === v} alTocar={() => setTono(v)} />)}</View>
-  </>
-);
+const DE_GENERO = { femenino: 'Femenina', masculino: 'Masculina', neutro: 'Neutra' };
+/** Con qué voz habla y cómo la actúa. Al elegir una, se escucha. */
+export function Voz({ pj, guardar, hablar }) {
+  const actual = vozDe(pj);
+  const elegir = (x) => { guardar({ voz: x.id }); hablar(`Me acomodo la capa y miro la puerta. "Soy ${pj.nombre || 'quien esperaban'}. ¿Entramos o seguimos charlando?"`, { ...pj, voz: x.id }); };
+  return (
+    <Seccion titulo="Voz" nota="Tocá una para escucharla.">
+      <View style={s.chips}>{GENEROS.map((g) => <Chip key={g} titulo={DE_GENERO[g]} activo={actual.genero === g} alTocar={() => { const x = VOCES.find((y) => y.genero === g); guardar({ genero: g, voz: x.id }); }} />)}</View>
+      <View>{VOCES.filter((x) => x.genero === actual.genero).map((x) => <Renglon key={x.id} titulo={x.nombre} color={x === actual ? C.acento : C.texto} nota={x === actual ? 'Es la que usa' : undefined} alTocar={() => elegir(x)} />)}</View>
+      <Campo rotulo="Cómo la actúa" multiline valor={pj.habla} alGuardar={(habla) => guardar({ habla })} />
+    </Seccion>
+  );
+}
 
 const s = StyleSheet.create({
   decision: { padding: 14, gap: 3, borderRadius: 8, borderWidth: 1, borderColor: C.borde, backgroundColor: C.panel },
