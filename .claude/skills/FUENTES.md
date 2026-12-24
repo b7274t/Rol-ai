@@ -7,3 +7,10 @@
 - hyperframes: https://github.com/heygen-com/hyperframes @ 3eb71f5abbad0334efc2f4a69bee4ba500933570
 - agent-browser: https://github.com/vercel-labs/agent-browser @ 4afc37cda839e2b6c6811c8967cfea98e8193492
 - find-skills: https://github.com/vercel-labs/skills @ cf40f6eb937e8ec9212250622e95d59b276f6802
+- ponytail-audit: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- ponytail-debt: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- ponytail-gain: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- ponytail-help: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- ponytail-review: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- ponytail-task-to-pr: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- ponytail: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
