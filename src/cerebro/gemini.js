@@ -54,6 +54,22 @@ export class Gemini {
     return modelos;
   }
 
+  /** Sube un PDF a Google, que lo guarda 48 horas, para no mandarlo entero en cada pedido. archivo: { tamano, subir(url, cabeceras) }. */
+  async subir({ tamano, subir }) {
+    if (tamano > 50 * 1024 * 1024) throw new Error('Gemini acepta PDF de hasta 50 MB y 1000 páginas. Dividilo o comprimilo y probá de nuevo.');
+    const tipo = 'application/pdf';
+    const r = await this.traer(`${BASE.replace('/v1beta', '/upload/v1beta')}/files`, { method: 'POST', body: JSON.stringify({ file: { display_name: 'libro' } }),
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': this.clave, 'x-goog-upload-protocol': 'resumable', 'x-goog-upload-command': 'start', 'x-goog-upload-header-content-length': `${tamano}`, 'x-goog-upload-header-content-type': tipo } });
+    const url = r.headers.get('x-goog-upload-url');
+    if (!r.ok || !url) throw new Error(`Google no aceptó el archivo (${r.status}).`);
+    const s = await subir(url, { 'x-goog-upload-offset': '0', 'x-goog-upload-command': 'upload, finalize' });
+    if (s.status !== 200) throw new Error(`No se pudo subir el libro (${s.status}).`);
+    let { file } = JSON.parse(s.body);
+    for (let i = 0; file.state === 'PROCESSING' && i < 60; i++) { await new Promise((ok) => setTimeout(ok, 2000)); file = await this.pedir(`/${file.name}`); }
+    if (file.state && file.state !== 'ACTIVE') throw new Error('Google no pudo leer ese PDF. ¿Tiene contraseña?');
+    return { parte: { fileData: { mimeType: tipo, fileUri: file.uri } }, vence: Date.now() + 47 * 36e5 };
+  }
+
   /**
    * `modelos` puede ser 'jugador', 'rapido' o una lista. `contents` puede ser una función (modelo) => contents.
    * `paciencia`: milisegundos antes de consultar a otro modelo en paralelo.

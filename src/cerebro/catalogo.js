@@ -71,6 +71,7 @@ export function catalogo(libros = []) {
   const sumar = (k, l) => { const ids = new Set(l.map((x) => x.id)); cat[k] = [...cat[k].filter((x) => !ids.has(x.id)), ...l]; };
   for (const l of libros) {
     for (const k of ['razas', 'clases', 'trasfondos', 'dotes', 'conjuros', 'objetos']) if (l[k]?.length) sumar(k, l[k].map((x) => ({ ...x, libro: l.nombre })));
+    for (const k of l.clases ?? []) if (k.listaConjuros) { const ids = new Set(k.listaConjuros); cat.conjuros = cat.conjuros.map((x) => (ids.has(x.id) && !x.clases.includes(k.id) ? { ...x, clases: [...x.clases, k.id] } : x)); }
     for (const [k, padre] of [['subrazas', 'razas'], ['subclases', 'clases']]) {
       for (const s of l[k] ?? []) cat[padre] = cat[padre].map((x) => (x.id === s.de ? { ...x, subs: [...(x.subs ?? []).filter((y) => y.id !== s.id), { ...s, libro: l.nombre }] } : x));
     }

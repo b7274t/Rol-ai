@@ -19,6 +19,8 @@ const kilos = (p) => { const m = String(p ?? '').match(/([\d.,]+) ?(kg|g)/); ret
 const columna = (clase, nombre, nivel) => { const i = clase.tabla?.[0].indexOf(nombre) ?? -1; const v = i < 0 ? '' : clase.tabla[nivel]?.[i] ?? ''; return v === '—' ? '' : v; };
 const segunNivel = (v, nivel) => (v && typeof v === 'object' ? Object.entries(v).filter(([k]) => Number(k) <= nivel).at(-1)?.[1] : v);
 const cuantos = (n, f) => (typeof n === 'string' ? Number(columna(f.clase ?? {}, n, f.nivel)) || 0 : Number(segunNivel(n, f.nivel)) || 0);
+/** La clase como lanzadora de conjuros. Algunas subclases le dan magia a una clase que no tiene. */
+const lanzadora = (hoja, clase) => { const s = !clase?.magia && clase?.subs?.find((x) => x.id === hoja.elige[`${clase.id}:subclase`]?.[0]); return s?.magia ? { ...clase, magia: s.magia, tabla: s.tabla } : clase; };
 /** Espacios propios de la clase a ese nivel: {1: 4, 2: 2…}. */
 const espaciosDe = (clase, nivel) => (clase.magia?.pacto
   ? { [columna(clase, 'Nivel de los espacios', nivel)]: Number(columna(clase, 'Espacios de conjuro', nivel)) }
@@ -30,8 +32,8 @@ export function objetoDe(cat, nombre) {
   const m = String(nombre).match(/^(.*?) *\+([123])$/);
   const o = cat.porNombre.get(ide(nombre)) ?? (m && cat.porNombre.get(ide(m[1])));
   if (!o) return null;
-  const { como } = o;
-  return { ...(como ? { ...cat.de.objetos.get(como), ...o, tipo: 'armadura' } : o), bono: m && !cat.porNombre.get(ide(nombre)) ? Number(m[2]) : o.bono ?? 0 };
+  const base = o.como && cat.de.objetos.get(o.como);
+  return { ...o, ...base, id: o.id, nombre: o.nombre, texto: o.texto, bono: m && !cat.porNombre.get(ide(nombre)) ? Number(m[2]) : o.bono ?? 0 };
 }
 /** "Flechas (20)" ×1 son 20 flechas; "Mochila" es una mochila. */
 export function desarmar(o, cantidad = 1) {
@@ -90,7 +92,7 @@ function recorrer(hoja, cat, equipo) {
       const opciones = ops.map((t, j) => ({ id: 'abc'[j], nombre: nombreEquipo(t, cat), items: t }));
       const [o] = ops.length > 1 ? decidir(`${id}:equipo:${k + 1}`, { titulo: `Equipo inicial ${k + 1}`, n: 1, de: opciones }, f) : ['a'];
       const items = opciones.find((x) => x.id === o)?.items ?? '';
-      items.split(' + ').forEach((t, j) => { if (t[0] === '*') decidir(`${id}:equipo:${k + 1}${j ? `:${j}` : ''}:cual`, { titulo: CATEGORIAS[t.split(' x')[0]][0], n: Number(t.split(' x')[1] ?? 1), de: t.split(' x')[0], repetible: true, como: 'equipo' }, f); });
+      items.split(' + ').forEach((t, j) => { if (t[0] === '*') decidir(`${id}:equipo:${k + 1}${j ? `:${j}` : ''}:cual`, { titulo: CATEGORIAS[t.split(/ x(?=\d+$)/)[0]][0], n: Number(t.split(' x')[1] ?? 1), de: t.split(' x')[0], repetible: true, como: 'equipo' }, f); });
     });
     const subs = clase.subs ?? [];
     const nivelSub = clase.nivelSub ?? Math.min(...subs.flatMap((s) => s.rasgos.map((r) => r.nivel)), 21);
@@ -108,15 +110,15 @@ function recorrer(hoja, cat, equipo) {
       const dote = cat.de.dotes.get(e[0]);
       if (dote) visitar({ ...dote, id: `dote:${dote.id}`, origen: 'Dote', nivel: total, rasgo: true });
     }
-    const m = clase.magia, tope = m ? maximo(clase, nivel) : 0;
+    const maga = lanzadora(hoja, clase), m = maga.magia, tope = m ? maximo(maga, nivel) : 0, g = { ...f, clase: maga };
     if (m) {
       const lista = m.lista ?? id;
-      const trucos = Number(columna(clase, 'Trucos conocidos', nivel));
-      if (trucos) decidir(`${id}:trucos`, { titulo: `Trucos de ${clase.nombre.toLowerCase()}`, n: trucos, de: `trucos:${lista}`, como: 'conjuro' }, f);
+      const trucos = Number(columna(maga, 'Trucos conocidos', nivel));
+      if (trucos) decidir(`${id}:trucos`, { titulo: `Trucos de ${clase.nombre.toLowerCase()}`, n: trucos, de: `trucos:${lista}`, como: 'conjuro' }, g);
       if (tope && m.libro) decidir(`${id}:libro`, { titulo: 'Libro de conjuros', n: 4 + 2 * nivel, libre: true, de: `conjuros:${lista}`, como: 'libro' }, f);
       if (tope && !m.prepara) {
         const secretos = clase.rasgos.flatMap((r) => (r.elige ?? []).filter((d) => d.cuenta)).reduce((s, d) => s + cuantos(d.n, f), 0);
-        decidir(`${id}:conjuros`, { titulo: `Conjuros de ${clase.nombre.toLowerCase()}`, n: Number(columna(clase, 'Conjuros conocidos', nivel)) - secretos, de: `conjuros:${lista}`, como: 'conjuro' }, f);
+        decidir(`${id}:conjuros`, { titulo: `Conjuros de ${clase.nombre.toLowerCase()}`, n: Number(columna(maga, 'Conjuros conocidos', nivel)) - secretos, de: `conjuros:${lista}`, como: 'conjuro' }, g);
       }
       if (tope && m.prepara) decisiones.push({ clave: `${id}:preparados`, titulo: `Conjuros preparados de ${clase.nombre.toLowerCase()}`, prepara: m, de: m.libro ? `libro:${lista}` : `conjuros:${lista}`, como: 'conjuro', origen: clase.nombre, fuente: f, elegidos: hoja.elige[`${id}:preparados`] ?? [] });
     }
@@ -139,14 +141,14 @@ const CATEGORIAS = {
   '*instrumento': ['Instrumento musical', (o) => o.grupo === 'Instrumentos musicales'], '*simbolo': ['Símbolo sagrado', (o) => o.grupo === 'Símbolos sagrados'],
   '*canalizador-arcano': ['Canalizador arcano', (o) => o.grupo === 'Canalizadores arcanos'], '*canalizador-druidico': ['Canalizador druídico', (o) => o.grupo === 'Canalizadores druídicos'],
 };
-const nombreEquipo = (t, cat) => t.split(' + ').map((i) => { const [n, x] = i.split(' x'); const nombre = CATEGORIAS[n] ? `${CATEGORIAS[n][0]} a elección` : cat.de.objetos.get(n)?.nombre ?? n; return x ? `${nombre} ×${x}` : nombre; }).join(' + ');
+const nombreEquipo = (t, cat) => t.split(' + ').map((i) => { const [n, x] = i.split(/ x(?=\d+$)/); const nombre = CATEGORIAS[n] ? `${CATEGORIAS[n][0]} a elección` : cat.de.objetos.get(n)?.nombre ?? n; return x ? `${nombre} ×${x}` : nombre; }).join(' + ');
 
 const suelto = (x) => (typeof x === 'string' ? { id: ide(x), nombre: x } : x);
 function opcionesFijas(d, f, cat) {
   if (Array.isArray(d.de)) return d.de.map(suelto);
   if (d.de === 'opciones') return f.opciones ?? [];
   if (d.de.startsWith('opciones:')) { const [c] = d.de.slice(9).split('/'); return cat.de.clases.get(c)?.rasgos.find((r) => r.id === d.de.slice(9))?.opciones ?? []; }
-  return LISTAS[d.de] ?? [];
+  return d.de === 'dotes' ? cat.dotes : LISTAS[d.de] ?? [];
 }
 
 const GRUPOS = { instrumentos: /^Instrumentos/, artesano: /^Herramientas de artesano/, 'artesano o instrumentos': /^Instrumentos|^Herramientas de artesano/, herramientas: /./ };
@@ -275,19 +277,19 @@ export function calcular(c, cat) {
   vida += das.reduce((s, [d, f]) => s + (d.vida ?? 0) + (d.vidaNivel ?? 0) * f.nivel, 0);
 
   // Conjuros
-  const magos = hoja.clases.map(({ id, nivel }) => ({ clase: cat.de.clases.get(id), nivel })).filter(({ clase, nivel }) => clase?.magia && (maximo(clase, nivel) || columna(clase, 'Trucos conocidos', nivel)));
+  const magos = hoja.clases.map(({ id, nivel }) => ({ clase: lanzadora(hoja, cat.de.clases.get(id)), nivel })).filter(({ clase, nivel }) => clase?.magia && (maximo(clase, nivel) || columna(clase, 'Trucos conocidos', nivel)));
   const magia = magos.map(({ clase }) => ({ clase: clase.nombre, car: clase.magia.car, cd: 8 + comp + m[clase.magia.car], ataque: comp + m[clase.magia.car] }));
   for (const f of fuentes) if (f.conCar) magia.push({ clase: f.nombre, car: f.conCar, cd: 8 + comp + m[f.conCar], ataque: comp + m[f.conCar] });
   const comunes = magos.filter((x) => !x.clase.magia.pacto);
   const espacios = {};
   const poner = (e, pacto) => { for (const [n, max] of Object.entries(e)) { espacios[n] = { max: (espacios[n]?.max ?? 0) + max }; if (pacto) espacios[n].pacto = max; } };
   if (comunes.length === 1) poner(espaciosDe(comunes[0].clase, comunes[0].nivel));
-  else if (comunes.length) poner(espaciosDe(cat.de.clases.get('mago'), Math.max(1, comunes.reduce((s, { clase, nivel }) => s + (clase.magia.medio ? Math.floor(nivel / 2) : nivel), 0))));
+  else if (comunes.length) poner(espaciosDe(cat.de.clases.get('mago'), Math.max(1, comunes.reduce((s, { clase, nivel }) => s + Math.floor(nivel / (clase.magia.tercio ? 3 : clase.magia.medio ? 2 : 1)), 0))));
   for (const x of magos) if (x.clase.magia.pacto) poner(espaciosDe(x.clase, x.nivel), true);
 
   // Usos por descanso
   const recursos = fuentes.filter((f) => f.usos).map((f) => {
-    const n = f.usos.n, v = n === 'car' ? Math.max(1, m.car) : n === 'car+1' ? Math.max(1, m.car + 1) : n === 'nivel*5' ? f.nivel * 5
+    const n = f.usos.n, v = CARS.includes(n) ? Math.max(1, m[n]) : n === 'comp' ? comp : n === 'car+1' ? Math.max(1, m.car + 1) : n === 'nivel*5' ? f.nivel * 5
       : typeof n === 'string' ? (columna(f.clase, n, f.nivel) === 'Ilimitadas' ? 99 : cuantos(n, f)) : cuantos(n, f);
     return { nombre: f.usos.nombre ?? f.nombre, max: v, por: segunNivel(f.usos.por, f.nivel) };
   }).filter((r) => r.max > 0);
@@ -522,7 +524,7 @@ export function recibirEquipo(c, cat) {
   const falta = f.faltan.find((x) => x.paso === 'equipo');
   if (!clase || falta) throw new Error(falta ? `Falta elegir ${falta.texto}.` : 'Primero elegí la clase.');
   const dar = (t, clave) => t.split(' + ').forEach((i, j) => {
-    const [n, x] = i.split(' x');
+    const [n, x] = i.split(/ x(?=\d+$)/);
     const ids = n[0] === '*' ? f.decisiones.find((d) => d.clave === `${clave}${j ? `:${j}` : ''}:cual`)?.elegidos.map((o) => o.nombre) ?? ['Símbolo sagrado'] : Array(1).fill(cat.de.objetos.get(n)?.nombre ?? n);
     for (const nombre of ids) moverObjeto(c, cat, { nombre, cantidad: n[0] === '*' ? 1 : Number(x ?? 1) });
   });

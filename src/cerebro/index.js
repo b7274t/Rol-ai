@@ -7,6 +7,8 @@ import { actualizarFicha, cambiarEstado, cambiarVida, descansar, lanzarHechizo, 
 import { tirar } from './dados.js';
 import { aplicar, editarHoja, hojaNueva, recibirEquipo, tirarCaracteristicas } from './hoja.js';
 import { fichaVacia } from './estado.js';
+import { catalogo } from './catalogo.js';
+import { leerContenido, leerIndice, TIPOS } from './libros.js';
 
 const corto = (v, n) => String(v ?? '').trim().slice(0, n);
 const listaCorta = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => corto(x, 300)).filter(Boolean))].slice(0, 100) : []);
@@ -17,7 +19,46 @@ export class Cerebro {
     this.jugador = new Jugador(ia);
     Object.assign(this, { emitir, tiempos, traer, mesa: null });
   }
-  async cargar() { await this.almacen.cargar(); return this; }
+  async cargar() { await this.almacen.cargar(); this.conLibros(); return this; }
+
+  /** Rearma el catálogo con los libros cargados y recalcula el personaje abierto. */
+  conLibros() {
+    const libros = [...this.almacen.libros.values()];
+    this.jugador.cat = catalogo(libros);
+    this.emitir('catalogo', { cat: this.jugador.cat, libros: libros.map((x) => ({ ...x })) });
+    if (this.mesa?.c.hoja) { aplicar(this.mesa.c, this.jugador.cat); this.mesa.publicar(); }
+  }
+
+  /** Libros: 'leer' hace el índice, 'traer' baja el contenido elegido, 'borrar' quita el libro o una parte. */
+  async libro(d) {
+    const { almacen } = this, { ia } = this.jugador;
+    const guardar = async (x) => { await almacen.guardarLibro(x); this.conLibros(); };
+    if (d.accion === 'leer') {
+      const texto = corto(d.texto, 200000);
+      if (!d.archivo && !texto) throw new Error('Elegí un PDF o pegá el texto.');
+      d.paso?.(d.archivo ? 'Subiendo el libro…' : 'Leyendo el texto…');
+      const fuente = d.archivo ? await ia.subir(d.archivo) : { parte: { text: `<libro>\n${texto}\n</libro>` } };
+      d.paso?.('Haciendo el índice. Puede tardar un par de minutos…');
+      const x = almacen.libros.get(d.id) ?? { id: `${Date.now().toString(36)}`, nombre: corto(d.nombre, 80) || 'Libro sin nombre' };
+      // Si ya estaba, solo se renovó el archivo: Google lo borra a las 48 horas.
+      await guardar({ ...x, fuente, pendientes: x.pendientes ?? await leerIndice(ia, fuente, this.jugador.cat) });
+      return x.id;
+    }
+    const x = almacen.libros.get(d.id);
+    if (!x) throw new Error('Ese libro ya no está.');
+    if (d.accion === 'borrar' && !d.tipo) { await almacen.borrarLibro(x.id); this.conLibros(); return undefined; }
+    if (d.accion === 'borrar') return guardar({ ...x, [d.tipo]: (x[d.tipo] ?? []).filter((y) => y.id !== d.item) });
+    if (d.accion === 'traer') {
+      if (x.fuente?.vence < Date.now()) throw new Error('Pasaron dos días y Google borró el PDF. Elegilo de nuevo para seguir.');
+      const copia = JSON.parse(JSON.stringify(x));
+      if (d.tipos) for (const k of Object.keys(TIPOS)) if (!d.tipos.includes(k)) copia.pendientes[k] = [];
+      await leerContenido(ia, copia, { ...this.tiempos?.libro, otros: [...almacen.libros.values()].filter((y) => y.id !== x.id), guardar: (y) => guardar(JSON.parse(JSON.stringify(y))), paso: d.paso, sigue: d.sigue });
+      const quedan = Object.values(copia.pendientes).flat().length;
+      if (!quedan) { delete copia.fuente; await guardar(copia); }
+      return quedan ? `Quedan ${quedan} por traer: podés seguir cuando quieras.` : `Libro listo.${copia.fallas?.length ? ` No pude traer: ${copia.fallas.join(', ')}.` : ''}`;
+    }
+    throw new Error(`Pedido desconocido: libro ${d.accion}`);
+  }
   cerrar() { this.mesa?.cancelar(); this.mesa = null; }
 
   abrir(id) {
@@ -37,6 +78,7 @@ export class Cerebro {
     if (evento === 'campanas') return this.almacen.lista();
     if (evento === 'crear') return this.abrir(this.almacen.crear(corto(d.nombre, 80) || 'Campaña nueva').id);
     if (evento === 'abrir') return this.abrir(d.id);
+    if (evento === 'libro') return this.libro(d);
     const { mesa } = this;
     if (!mesa) throw new Error('Primero abrí una campaña');
     const { c } = mesa;
