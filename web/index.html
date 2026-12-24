@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rol IA</title>
+<meta name="claude:search" content="Página de presentación de Rol IA, una app Android que juega D&D como un jugador más en una mesa presencial. Tiene un dado d20 en 3D que se puede tirar y que acompaña el recorrido entre un orbe, un mago, montañas y un portal de partículas. Incluye una prueba de comandos de voz por escrito y una ficha de personaje interactiva.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--noche:#07161c;--laguna:#0a3a40;--indigo:#241a55;--brasa:#47201c;--menta:#6fe3d2;--tinta:#04211f;--claro:#e8f3f0;--ambar:#ffbe6b;--rojo:#ff8472;--lila:#d9d2ff}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:56px}
+body{margin:0;background:var(--noche);color:var(--claro);font:500 17px/1.55 "Chakra Petch",system-ui,sans-serif;overflow-x:clip}
+/* Los fondos quedan detrás del lienzo 3D y los textos delante. */
+#escena{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+section{background:var(--f);min-height:100vh;min-height:100svh;display:grid;align-items:center;padding:96px max(5vw,20px)}
+.in{position:relative;z-index:2;width:100%;max-width:1320px;margin-inline:auto}
+.col{width:min(100%,540px)}.der{margin-left:auto}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0}
+h1,h2{font-weight:700;line-height:.98;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(46px,7.4vw,124px);max-width:8.2em}
+h2{font-size:clamp(36px,4.8vw,76px)}
+h3{font-size:22px;font-weight:600;line-height:1.2}
+.sub{font-size:clamp(17px,1.4vw,21px);max-width:33em;margin-top:22px;text-wrap:pretty}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--ambar);outline-offset:3px}
+button,.boton,input{font:inherit;font-weight:600;min-height:48px;border-radius:4px;border:2px solid var(--menta);padding:10px 20px}
+button,.boton{display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--claro);text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+button:hover,.boton:hover{background:var(--claro);border-color:var(--claro);color:var(--tinta)}
+button:disabled{opacity:.45;cursor:not-allowed;background:transparent;color:inherit;border-color:currentColor}
+.lleno{background:var(--menta);color:var(--tinta)}
+.fila{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:30px}
+
+nav{position:fixed;inset:0 0 auto;z-index:3;display:flex;align-items:center;gap:28px;height:64px;padding:0 max(5vw,20px);background:#07161cf2;font-size:16px} /* un fondo opaco recorta el lienzo en Chromium */
+nav a{text-decoration:none;display:flex;align-items:center;min-height:44px}
+nav a:hover{text-decoration:underline;text-underline-offset:5px}
+nav .marca{gap:10px;font-size:20px;font-weight:700;margin-right:auto}
+nav svg{width:28px;stroke:var(--menta);fill:none;stroke-width:5;stroke-linejoin:round}
+
+#inicio{--f:var(--noche);align-items:end;padding-bottom:64px}
+#tirada{font-size:19px;font-weight:600;min-width:11em}
+#tirada.critico{color:var(--ambar)}#tirada.pifia{color:var(--rojo)}
+
+#voz{--f:var(--laguna)}
+form{display:flex;gap:10px;margin-top:30px}
+input{flex:1;width:0;background:var(--noche);color:var(--claro);font-size:17px}
+.frases{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.frases button{min-height:44px;padding:8px 14px;font-size:15px;border-color:#4f8f90}
+#respuesta{margin-top:28px;min-height:132px}
+#respuesta strong{display:block;font-size:clamp(24px,2.2vw,32px);line-height:1.15;color:var(--menta)}
+#respuesta p{margin-top:8px}
+small{display:block;font-size:14px;margin-top:14px;opacity:.85}
+
+#personaje{--f:var(--indigo)}
+.escenario{perspective:1100px;margin-top:32px}
+.ficha{background:#3a2d80;padding:24px;border-radius:6px 28px 6px 28px;transform:rotateX(var(--rx,4deg)) rotateY(var(--ry,-9deg));transform-style:preserve-3d;transition:transform .25s ease-out;box-shadow:16px 20px 0 #17103b}
+.ficha>*{transform:translateZ(28px)}
+.ficha header{display:flex;justify-content:space-between;gap:16px;align-items:end}
+.ficha header b{font-size:34px;line-height:1}
+#vida{font-size:34px;font-weight:700;line-height:1;white-space:nowrap}
+.barra{height:14px;background:#17103b;margin:14px 0 18px;border-radius:2px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--menta);transform-origin:left;transition:transform .45s cubic-bezier(.2,.8,.2,1),background .3s}
+.esp{display:flex;align-items:center;gap:8px;min-height:30px}
+.esp span{margin-right:auto}
+.esp i{width:18px;height:18px;transform:rotate(45deg) scale(.8);border:2px solid var(--lila);transition:background .3s}
+.esp i.on{background:var(--lila)}
+#suceso{margin-top:14px;min-height:3.1em}
+#personaje button{border-color:var(--lila);padding-inline:16px}
+
+#campana{--f:var(--brasa);align-items:start;padding-top:120px;padding-bottom:58vh}
+#campana .cab{max-width:900px}
+.tres{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:28px 48px;margin-top:40px}
+.tres p{margin-top:8px}
+
+#instalar{--f:#0f262e;row-gap:88px;padding-block:120px}
+ol{list-style:none;counter-reset:n;margin-top:36px;display:grid;gap:26px}
+ol li{counter-increment:n;display:grid;grid-template-columns:52px 1fr}
+ol li::before{content:counter(n);font-size:44px;font-weight:700;line-height:.9;color:var(--menta)}
+ol p{grid-column:2;margin-top:4px}
+.limites{background:#07161c;padding:clamp(24px,4vw,52px);border-radius:6px 28px 6px 28px}
+.limites .tres{margin-top:26px}
+
+#mesa{--f:var(--menta);color:var(--tinta)}
+#mesa .boton{background:var(--tinta);border-color:var(--tinta);color:#fff;font-size:20px;min-height:60px;padding-inline:30px}
+#mesa .boton:hover{background:transparent;color:var(--tinta)}
+#mesa :focus-visible{outline-color:var(--tinta)}
+footer{position:relative;z-index:2;background:var(--tinta);padding:28px max(5vw,20px);display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+
+@media(max-aspect-ratio:1/1){
+ section{align-items:end;padding-top:54svh;padding-bottom:64px}
+ .col{width:100%;max-width:640px;margin-inline:auto}
+ #inicio .in{max-width:640px}
+ #campana{padding-top:104px;padding-bottom:56svh}
+ #instalar{padding-top:54svh;padding-bottom:64px}
+ h1{font-size:clamp(42px,11.5vw,84px)}h2{font-size:clamp(34px,8.4vw,60px)}
+}
+@media(max-width:760px){nav{gap:16px}nav a.sec{display:none}.ficha{padding:18px}form{flex-wrap:wrap}form input{flex-basis:100%}form button{flex:1}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="escena" aria-hidden="true"></canvas>
+
+<nav aria-label="Principal">
+ <a class="marca" href="#inicio"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 5 90 28V72L50 95 10 72V28ZM10 28H90L50 95ZM50 5V28L30 62H70L50 28M10 72 30 62M90 72 70 62"/></svg>Rol IA</a>
+ <a class="sec" href="#voz">Voz</a><a class="sec" href="#personaje">Personaje</a><a class="sec" href="#campana">Campaña</a><a class="sec" href="#instalar">Instalar</a>
+ <a href="https://github.com/b7274t/Rol-ai/releases/latest">Bajar APK</a>
+</nav>
+
+<main>
+<section id="inicio"><div class="in">
+ <h1>Un jugador más para tu mesa de D&amp;D</h1>
+ <p class="sub">Rol IA es una app Android que escucha la partida, interpreta a su propio personaje y habla en voz alta cuando le toca.</p>
+ <div class="fila"><button class="lleno" id="tirar" type="button">Tirar el d20</button><span id="tirada" role="status">Tocá el dado y probá suerte</span></div>
+</div></section>
+
+<section id="voz"><div class="in"><div class="col der">
+ <h2>Llamalo por su nombre</h2>
+ <p class="sub">No hay botones que apretar en medio de la partida. Escribile a Kaelen lo que le dirías en la mesa.</p>
+ <form id="decir"><input id="frase" aria-label="Qué le decís a Kaelen" maxlength="120" autocomplete="off" value="Kaelen, ¿qué hacés?"><button class="lleno">Decirlo</button></form>
+ <div class="frases" id="frases"></div>
+ <div id="respuesta" role="status"><strong>Juega ya</strong><p>«Me agacho junto a la puerta y escucho. Si hay guardias, prefiero saberlo antes que ellos.»</p></div>
+ <small>El reconocimiento usa las mismas reglas que la app. Las respuestas de Kaelen son ejemplos escritos.</small>
+</div></div></section>
+
+<section id="personaje"><div class="in"><div class="col">
+ <h2>Su ficha se mueve con la historia</h2>
+ <p class="sub">Traé un personaje de Nivel20 o dejá que se cree solo. Cuando la mesa cuenta lo que pasó, él hace las cuentas.</p>
+ <div class="escenario"><div class="ficha" id="ficha">
+  <header><div><b>Kaelen</b><br>Mago elfo, nivel 5</div><div id="vida">27 / 27</div></header>
+  <div class="barra"><i id="barra"></i></div>
+  <div class="esp" id="esp1"><span>Espacios de nivel 1</span></div>
+  <div class="esp" id="esp2"><span>Espacios de nivel 2</span></div>
+  <p id="suceso" role="status">Elegí qué pasa en la partida.</p>
+ </div></div>
+ <div class="fila"><button type="button" id="golpe">Lo golpea un orco</button><button type="button" id="escudo">Lanza Escudo</button><button type="button" id="paso">Lanza Paso brumoso</button><button type="button" id="descanso">Descanso largo</button></div>
+ <small>Kaelen es un personaje de muestra.</small>
+</div></div></section>
+
+<section id="campana"><div class="in">
+ <h2 class="cab">Conoce tu campaña y respeta tus reglas</h2>
+ <div class="tres">
+  <div><h3>Lo que se permite</h3><p>Cargá lo prohibido, las reglas de la casa, quién dirige y quiénes juegan. Eso manda sobre los manuales.</p></div>
+  <div><h3>Lo que decís jugando</h3><p>«En esta mesa no hay artífices.» Si lo dice el DM, ya es regla. Si lo dice otro, te pide confirmación.</p></div>
+  <div><h3>Lo que no olvida</h3><p>Un personaje que conocieron, una promesa, una pista, una deuda. Lo guarda para las próximas sesiones.</p></div>
+ </div>
+</div></section>
+
+<section id="instalar">
+ <div class="in"><div class="col">
+  <h2>Listo antes de que llegue la pizza</h2>
+  <ol>
+   <li><h3>Bajá la app</h3><p>Descargá <code>rol-ia.apk</code> desde GitHub y abrila en tu Android.</p></li>
+   <li><h3>Conseguí tu clave gratuita</h3><p>La creás en Google AI Studio, sin tarjeta, y la pegás en la app.</p></li>
+   <li><h3>Prepará la partida</h3><p>Completá la campaña y elegí el personaje.</p></li>
+   <li><h3>Tocá «Escuchar la mesa»</h3><p>Dejá el celular en el centro y empezá a jugar.</p></li>
+  </ol>
+ </div></div>
+ <div class="in limites">
+  <h3>Lo que conviene saber antes</h3>
+  <div class="tres">
+   <p>Necesita internet, Android 13 o más nuevo, la app abierta y la pantalla prendida.</p>
+   <p>El texto de la mesa va a Gemini. En el plan gratuito, Google puede usarlo para mejorar sus productos. Avisales a todos.</p>
+   <p>No distingue las voces solo: marcás quién habla, o dejás «Cualquiera».</p>
+   <p>Las campañas viven en tu celular. Si desinstalás la app, se borran.</p>
+  </div>
+ </div>
+</section>
+
+<section id="mesa"><div class="in"><div class="col">
+ <h2>Hacele un lugar en la próxima sesión</h2>
+ <p class="sub">Funciona sin servidor ni PC, con la capa gratuita de Gemini.</p>
+ <div class="fila"><a class="boton" href="https://github.com/b7274t/Rol-ai/releases/latest">Bajar el APK</a></div>
+</div></div></section>
+</main>
+<footer><span>Rol IA, para mesas presenciales de D&amp;D</span><a href="https://github.com/b7274t/Rol-ai">Ver el código en GitHub</a></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), quieto=matchMedia('(prefers-reduced-motion:reduce)');
+const golpeEscena={voz:0,sacudon:0,chispa:0,apagado:0};
+let lanzar=n=>mostrar(n); // la escena 3D lo reemplaza si hay WebGL
+
+/* ---------- Dado ---------- */
+function mostrar(n){
+ const t=$('tirada'); t.className=n===20?'critico':n===1?'pifia':'';
+ t.textContent=n===20?'20 natural. ¡Crítico!':n===1?'1 natural. Pifia.':'Sacaste '+n;
+ if(n===20)golpeEscena.chispa=1; if(n===1)golpeEscena.sacudon=1;
+}
+const tirar=()=>lanzar(1+Math.floor(Math.random()*20));
+$('tirar').onclick=tirar;
+
+/* ---------- Comandos de voz: copia de src/cerebro/comandos.js ---------- */
+const normalizar=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9ñ ]+/g,' ').replace(/\s+/g,' ').trim();
+function distancia(a,b){let f=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(f[j]+1,n[j-1]+1,f[j-1]+(a[i-1]===b[j-1]?0:1));f=n}return f[b.length]}
+const nombra=t=>normalizar(t).split(' ').some(p=>p==='kaelen'||p[0]==='k'&&distancia(p,'kaelen')<=1);
+const PAUSA=/\b(silencio|callate|pausa|no hables|deja de hablar)\b/, SEGUIR=/\b(segui jugando|volve a jugar|podes hablar|ya podes|despertate|reanuda)\b/, NEGADO=/\b(no te toca|no es tu turno|todavia no)\b/,
+ TURNO=/\b(vas vos|vas tu|te toca|tu turno|turno de|le toca a|dale vos|segui vos|que haces|que hace|que vas a hacer|que decis|que dices|que opinas|que pensas|que piensas|tira|tirate|responde|contesta|y vos)\b/;
+function comando(t){if(!nombra(t))return'nada';t=normalizar(t);return PAUSA.test(t)?'pausa':SEGUIR.test(t)?'seguir':NEGADO.test(t)?'mencion':TURNO.test(t)?'turno':'mencion'}
+const jugadas=['«Me agacho junto a la puerta y escucho. Si hay guardias, prefiero saberlo antes que ellos.»','«Le tiro un rayo de escarcha al más grande. Los demás, corran.»','«Yo no firmaría eso. ¿Alguien leyó la letra chica?»'];
+let turno=0;
+const respuestas={
+ turno:()=>['Juega ya',jugadas[++turno%jugadas.length]],
+ pausa:()=>['Queda en pausa','No vuelve a hablar hasta que le digas que puede.'],
+ seguir:()=>['Vuelve a la partida','Sigue escuchando y juega cuando le toque.'],
+ mencion:()=>['Escuchó su nombre','No es una orden directa, así que decide si le conviene intervenir.'],
+ nada:()=>['Sigue escuchando','No lo nombraste. Toma nota de la escena y espera.']};
+function decir(){
+ const c=comando($('frase').value),[a,b]=respuestas[c]();
+ $('respuesta').children[0].textContent=a;$('respuesta').children[1].textContent=b;
+ golpeEscena.voz=c==='turno'?1:c==='pausa'?0:.5; golpeEscena.apagado=c==='pausa'?1:0;
+}
+$('decir').onsubmit=e=>{e.preventDefault();decir()};
+for(const f of ['Vas vos, Kaelen','Kaelen, silencio','Kaelen, podés hablar','Abro el cofre con cuidado']){
+ const b=document.createElement('button');b.type='button';b.textContent=f;b.onclick=()=>{$('frase').value=f;decir()};$('frases').append(b)}
+
+/* ---------- Ficha ---------- */
+const MAX=27,CUPO=[4,3];let vida=MAX,esp=[...CUPO];
+function ficha(texto){
+ $('vida').textContent=vida+' / '+MAX;$('barra').style.transform=`scaleX(${vida/MAX})`;$('barra').style.background=vida<9?'var(--rojo)':vida<16?'var(--ambar)':'';
+ [1,2].forEach((n,k)=>{const e=$('esp'+n);e.querySelectorAll('i').forEach(i=>i.remove());for(let i=0;i<CUPO[k];i++){const d=document.createElement('i');if(i<esp[k])d.className='on';e.append(d)}
+  e.setAttribute('aria-label',`Espacios de nivel ${n}: quedan ${esp[k]} de ${CUPO[k]}`)});
+ $('golpe').disabled=!vida;$('escudo').disabled=!vida||!esp[0];$('paso').disabled=!vida||!esp[1];
+ if(texto)$('suceso').textContent=texto}
+$('golpe').onclick=()=>{const d=Math.min(vida,4+Math.floor(Math.random()*7));vida-=d;golpeEscena.sacudon=1;ficha(vida?`Recibe ${d} de daño y lo anota.`:`Recibe ${d} de daño y cae a 0. Necesita al grupo.`)};
+$('escudo').onclick=()=>{esp[0]--;golpeEscena.chispa=.6;ficha('Suma 5 a su CA hasta su próximo turno. Gasta un espacio de nivel 1.')};
+$('paso').onclick=()=>{esp[1]--;golpeEscena.chispa=1;ficha('Se teletransporta hasta 9 metros. Gasta un espacio de nivel 2.')};
+$('descanso').onclick=()=>{vida=MAX;esp=[...CUPO];golpeEscena.voz=.6;ficha('Amanece. Recupera la vida y todos los espacios.')};
+ficha();
+$('personaje').addEventListener('pointermove',e=>{if(quieto.matches||e.pointerType==='touch')return;const r=$('ficha').parentNode.getBoundingClientRect();
+ $('ficha').style.setProperty('--ry',Math.max(-14,Math.min(14,(e.clientX-r.left-r.width/2)/40))+'deg');$('ficha').style.setProperty('--rx',Math.max(-10,Math.min(10,(r.top+r.height/2-e.clientY)/36))+'deg')});
+
+/* ---------- Escena 3D ---------- */
+function escena(){
+ const lienzo=$('escena'),R=new THREE.WebGLRenderer({canvas:lienzo,alpha:true,antialias:true,powerPreference:'high-performance'});
+ R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+ const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.1,60);cam.position.z=7;
+ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),col=h=>new THREE.Color(h).convertSRGBToLinear();
+
+ // Reflejos: un estudio oscuro con paneles de luz.
+ const est=new THREE.Scene();est.background=col('#04151a');
+ for(const [c,f,x,y,z,a,b] of [['#c9fff4',9,0,6,2,6,2],['#6fe3d2',5,-6,1,2,1.5,7],['#7a68ff',8,6,-1,1,2,6],['#ffbe6b',7,2,-6,3,5,1.4],['#ffffff',6,2.5,3,6,1,3]]){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(a,b),new THREE.MeshBasicMaterial({color:col(c).multiplyScalar(f),side:2}));m.position.set(x,y,z);m.lookAt(0,0,0);est.add(m)}
+ const pm=new THREE.PMREMGenerator(R);S.environment=pm.fromScene(est,.03).texture;pm.dispose();
+ const luz=new THREE.PointLight('#fff',1.6,0,0);luz.position.set(-3,4,5);S.add(luz);
+
+ // d20: caras opuestas suman 21.
+ const G=new THREE.IcosahedronGeometry(1,0),P=G.attributes.position,caras=[];
+ for(let i=0;i<20;i++){const [a,b,c]=[0,1,2].map(k=>V().fromBufferAttribute(P,i*3+k)),m=a.clone().add(b).add(c).divideScalar(3);caras.push({n:m.clone().normalize(),arriba:a.sub(m).normalize(),num:0})}
+ let sig=20;for(const i of [0,7,13,4,17,2,10,15,5,19,1,8,12,3,16,6,11,14,9,18]){const c=caras[i];if(c.num)continue;c.num=sig;caras.find(o=>o.n.dot(c.n)<-.99).num=21-sig;sig--}
+ const uv=new Float32Array(120);
+ for(let i=0;i<20;i++)[[.5,.95],[.07,.205],[.93,.205]].forEach(([u,v],k)=>{uv[i*6+k*2]=(i%5+u)/5;uv[i*6+k*2+1]=(Math.floor(i/5)+v)/4});
+ G.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+ const atlas=document.createElement('canvas');atlas.width=1280;atlas.height=1024;const tex=new THREE.CanvasTexture(atlas);tex.anisotropy=8;
+ function pintar(){const x=atlas.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,1280,1024);x.textAlign='center';x.textBaseline='middle';x.fillStyle=x.strokeStyle='#fff';
+  caras.forEach((c,i)=>{const X=(i%5+.5)*256,Y=(4-Math.floor(i/5)-.45)*256;x.font='700 88px "Chakra Petch",sans-serif';x.fillText(c.num,X,Y+4);if(c.num===6||c.num===9)x.fillRect(X-24,Y+46,48,8);
+   x.lineWidth=3;x.beginPath();for(let k=0;k<3;k++){const a=-Math.PI/2+k*Math.PI*2/3;x.lineTo(X+Math.cos(a)*98,Y+Math.sin(a)*98)}x.closePath();x.stroke()});tex.needsUpdate=true}
+ pintar();document.fonts?.load('700 88px "Chakra Petch"').then(pintar).catch(()=>{});
+ const matCara=new THREE.MeshPhysicalMaterial({color:col('#0b4f55'),metalness:.55,roughness:.16,clearcoat:1,clearcoatRoughness:.06,iridescence:.8,iridescenceIOR:1.6,emissive:col('#c9fff4'),emissiveMap:tex,emissiveIntensity:1.5,bumpMap:tex,bumpScale:-.012,flatShading:true});
+ const dado=new THREE.Group();dado.add(new THREE.Mesh(G,matCara));
+ const matArista=new THREE.MeshStandardMaterial({color:col('#8ff0e0'),metalness:1,roughness:.2}),ar=new THREE.EdgesGeometry(G).attributes.position;
+ for(let i=0;i<ar.count;i+=2){const a=V().fromBufferAttribute(ar,i),b=V().fromBufferAttribute(ar,i+1),m=new THREE.Mesh(new THREE.CylinderGeometry(.021,.021,a.distanceTo(b),8),matArista);
+  m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(V(0,1,0),b.sub(a).normalize());dado.add(m)}
+ new Set(Array.from({length:60},(_,i)=>V().fromBufferAttribute(P,i).toArray().map(x=>x.toFixed(3)).join())).forEach(k=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.036,12,8),matArista);m.position.set(...k.split(',').map(Number));dado.add(m)});
+ S.add(dado);
+
+ // Partículas: seis formas en atributos; "etapa" mezcla entre ellas.
+ const N=innerWidth<700?11000:22000,az=(a=1,b=0)=>b+Math.random()*(a-b),TAU=Math.PI*2;
+ const alto=(x,z)=>{const h=Math.abs(Math.sin(x*1.1+z*.6))*.5+Math.abs(Math.sin(x*2.3-z*1.7+1))*.28+Math.abs(Math.sin(x*4.9+z*3.7))*.12;return h*(.35+.9*Math.min(1,Math.abs(x+.2)/2.2))*(z<0?1.5:1)};
+ const anillo=()=>{const a=az(TAU),r=1.75+Math.pow(az(),2)*2.2;return[Math.cos(a)*r,(az()-.5)*.16*r+Math.sin(a*2)*.1,Math.sin(a)*r]};
+ const formas=[anillo,
+  i=>{const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.399963;return[r*Math.cos(a)*1.45,y*1.45,r*Math.sin(a)*1.45]},
+  i=>{const k=i/N;
+   if(k<.07){const a=az(TAU);return[1.12+Math.cos(a)*.035,az(1.3,-1.75),.35+Math.sin(a)*.035]}            // bastón
+   if(k<.085){const l=az()<.5?-1:1;return[l*.1+az(.022,-.022),1.02+az(.016,-.016),.3]}                    // ojos
+   if(k<.17){const a=az(TAU);return[Math.cos(a)*.25,1.0+Math.sin(a)*.36+(Math.sin(a)>0?Math.sin(a)**6*.1:0),.36+az(.03)]} // borde de la capucha
+   if(k<.42){for(;;){const a=az(TAU),h=az(),r=.46*Math.sqrt(Math.max(0,1-(h*1.0)**2.6))*(h<.2?.7+h*1.5:1),x=Math.sin(a)*r,z=Math.cos(a)*r*.95,y=.52+h*1.12;if(!(z>0&&(x/.27)**2+((y-1)/.38)**2<1))return[x,y,z-h*h*.22]}} // capucha
+   if(k<.52){const t=az(),a=az(TAU),r=.13+.1*t;return[.42+t*.68+Math.cos(a)*r*.4,.2-.12*Math.sin(t*3)+Math.sin(a)*r,.12+t*.2+Math.cos(a)*r*.5]} // brazo
+   const h=az(),a=az(TAU),r=(.3+.36*Math.pow(1-h,.28)*Math.min(1,(1-h)*5)+.5*Math.pow(1-h,1.8))*(1+.1*Math.sin(a*9+h*2)*(1-h));return[Math.sin(a)*r,-1.8+h*2.4,Math.cos(a)*r*.72]},   // capa
+  i=>{const k=i/N;
+   if(k<.24){const [tx,al,r]=[[.2,1.15,.17],[-.22,.75,.13],[.6,.85,.13],[.95,.5,.11],[-.55,.42,.1]][i%5],a=az(TAU),t=i%7<2?.72:az();if(t>.72){const c=(t-.72)/.28;return[tx-.2+Math.cos(a)*r*1.35*(1-c),.05+al+.1+c*.42,.5+Math.sin(a)*r*1.35*(1-c)]}return[tx-.2+Math.cos(a)*r,.05+t/.72*(al+.1),.5+Math.sin(a)*r]} // castillo
+   const x=az(5,-5),z=az(2.4,-3);return[x,alto(x,z),z]},
+  i=>{const k=i/N,a=az(TAU);if(k<.45){const b=az(TAU),r=1.5+Math.cos(b)*.09*(1+Math.sin(a*8)*.4);return[Math.cos(a)*r,Math.sin(a)*r,Math.sin(b)*.12]}const r=Math.sqrt(az())*1.42,g=Math.floor(az(5))*TAU/5+r*2.6+az(.42);return[Math.cos(g)*r,Math.sin(g)*r,-(1.42-r)*.9]},
+  anillo];
+ const g=new THREE.BufferGeometry();
+ formas.forEach((f,j)=>{const d=new Float32Array(N*3);for(let i=0;i<N;i++)d.set(f(i),i*3);g.setAttribute(j?'f'+j:'position',new THREE.BufferAttribute(d,3))});
+ g.setAttribute('s',new THREE.BufferAttribute(Float32Array.from({length:N},()=>Math.random()),1));
+ const C=['#6fe3d2','#8ff5e6','#c3b8ff','#ffae5c','#6fe3d2','#6fe3d2'].map(c=>new THREE.Color(c)),C2=['#ffbe6b','#ffffff','#6fe3d2','#ffe9c4','#a99bff','#ffffff'].map(c=>new THREE.Color(c));
+ const u={t:{value:0},etapa:{value:0},voz:{value:0},sac:{value:0},chi:{value:0},tam:{value:1},brillo:{value:1},borde:{value:-1},izq:{value:0},ancho:{value:1},A:{value:new THREE.Color()},B:{value:new THREE.Color()}};
+ const pts=new THREE.Points(g,new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
+ vertexShader:`attribute vec3 f1,f2,f3,f4,f5;attribute float s;uniform float t,etapa,voz,sac,chi,tam;varying float luz,mz;
+ float w(float e,float i){return max(0.,1.-abs(e-i));}
+ void main(){
+  float k=floor(etapa),q=etapa-k,e=k+smoothstep(s*.45,.55+s*.45,q),viaje=sin(q*3.14159);
+  vec3 p=position*w(e,0.)+f1*w(e,1.)+f2*w(e,2.)+f3*w(e,3.)+f4*w(e,4.)+f5*w(e,5.);
+  float orbe=w(e,1.),onda=sin(p.x*2.6+t*1.3)*sin(p.y*2.3-t*1.1)*sin(p.z*2.8+t*.9),fina=sin(p.y*9.+t*7.)*sin(p.x*8.-t*5.);
+  p*=1.+orbe*(onda*.08+voz*(fina*.17+.1));
+  float a=(w(e,0.)+w(e,5.))*t*.09;p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz;
+  a=w(e,4.)*t*.22;p.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xy;
+  p.y+=w(e,3.)*sin(p.x*1.5+t*.8)*.025;
+  p.x+=w(e,2.)*sin(t*1.1+p.y*2.5)*.05*smoothstep(.2,-1.8,p.y);
+  vec3 r=vec3(sin(s*91.+t*.5),sin(s*57.+t*.4),sin(s*133.));
+  p+=r*(viaje*.55+chi*1.1*fract(s*7.3)+.012)+vec3(sin(s*300.+t*60.),cos(s*200.+t*50.),0.)*sac*.09;
+  vec4 m=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;
+  float fr=smoothstep(-1.4,1.1,p.z);
+  luz=mix(.12,1.,mix(fr,.75,w(e,3.)+w(e,4.)))*(.7+.3*sin(t*2.+s*40.));
+  mz=clamp(step(.86,s)+orbe*voz*.6+w(e,3.)*smoothstep(.55,1.3,p.y)*.8,0.,1.);
+  gl_PointSize=tam*(.6+s*.9)*(1.+voz*orbe*.4)/-m.z;}`,
+ fragmentShader:`uniform vec3 A,B;uniform float brillo,borde,izq,ancho;varying float luz,mz;void main(){
+  float a=smoothstep(1.,.15,length(gl_PointCoord-.5)*2.)*luz*brillo*mix(1.,smoothstep(.34,.58,gl_FragCoord.x/ancho),izq);
+  // Bajo el borde el fondo es menta: ahí las partículas pasan a tinta.
+  if(gl_FragCoord.y<borde)gl_FragColor=vec4(vec3(.016,.13,.12)*a,a);else gl_FragColor=vec4(mix(A,B,mz)*a,a*.25);}`}));
+ pts.frustumCulled=false;S.add(pts);
+
+ // Encuadre por sección: [x, y, escala, giroX] de la forma y [x, y, escala] del dado relativo a ella.
+ const secs=['inicio','voz','personaje','campana','instalar','mesa'].map($);
+ const ancho=[[.5,.12,1.12,.38],[-.48,0,1.15,0],[.46,-.08,.96,.04],[0,-1,1.15,.2],[.46,0,1.2,0],[.46,0,1.12,.38]],
+  alt=[[0,.4,.8,.38],[0,.42,.78,0],[0,.36,.56,.04],[0,-.92,.8,.24],[0,.42,.78,0],[0,.42,.8,.38]],
+  rel=[[0,0,1.3],[0,0,.42],[1.12,1.52,.2],[2.05,2.75,.3],[0,0,.5],[0,0,1.3]];
+ let W,H,mw,mh,vert,topes=[];
+ function medir(){W=lienzo.clientWidth;H=lienzo.clientHeight;R.setPixelRatio(Math.min(devicePixelRatio,W<700?1.75:2));R.setSize(W,H,false);cam.aspect=W/H;cam.updateProjectionMatrix();mh=7*Math.tan(Math.PI/9);mw=mh*cam.aspect;vert=W<=H;
+  topes=secs.map(s=>s.getBoundingClientRect().top+scrollY);u.tam.value=R.getPixelRatio()*(W<700?15:21)*Math.max(.75,H/900)}
+ const lazo=new ResizeObserver(()=>{medir();if(quieto.matches)requestAnimationFrame(cuadro)});lazo.observe(document.body);lazo.observe(lienzo);medir();
+ const lis=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)},mix=(a,b,k)=>a+(b-a)*k;
+
+ // Tirada: el número elegido termina de frente a la cámara.
+ const frente=(num,pos)=>{const c=caras.find(c=>c.num===num),base=(n,a)=>{const y=a.clone().addScaledVector(n,-a.dot(n)).normalize();return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(n),y,n))};
+  return base(cam.position.clone().sub(pos).normalize(),V(0,1,0)).multiply(base(c.n,c.arriba).invert())};
+ let num=20,ini=-9,eje=V(1,.6,.2).normalize(),rodando=false;
+ lanzar=n=>{num=n;if(quieto.matches){mostrar(n);requestAnimationFrame(cuadro);return}
+  ini=reloj;rodando=true;$('tirar').disabled=true;$('tirada').className='';$('tirada').textContent='Rodando…';eje.set(az(1,-1),az(1,-1)+.4,az(.5,-.5)).normalize()};
+ const raton={x:0,y:0,sx:0,sy:0};
+ addEventListener('pointermove',e=>{raton.x=e.clientX/W*2-1;raton.y=e.clientY/H*2-1});
+ const sobre=e=>{const p=dado.position.clone().project(cam);return Math.hypot((p.x+1)/2*W-e.clientX,(1-p.y)/2*H-e.clientY)<dado.scale.x/mh*H/2};
+ $('inicio').addEventListener('pointermove',e=>{$('inicio').style.cursor=sobre(e)?'pointer':''});
+ $('inicio').addEventListener('click',e=>{if(!rodando&&!e.target.closest('button,a')&&sobre(e))tirar()});
+
+ let reloj=0,antes=0,etapa=0,vz=0,ap=0;const qa=new THREE.Quaternion(),X=V(1,0,0),Y=V(0,1,0);
+ function cuadro(ms=0){
+  const fijo=quieto.matches,dt=fijo?0:Math.min(.05,(ms-antes)/1000||0);antes=ms;reloj+=dt;
+  let meta=0;for(let i=1;i<6;i++)meta+=lis(.25,.95,(scrollY+H-topes[i])/H);
+  etapa=fijo?Math.round(meta):mix(etapa,meta,1-Math.exp(-dt*7));if(Math.abs(etapa-meta)<.0005)etapa=meta;
+  const i=Math.min(4,Math.floor(etapa)),k=lis(0,1,etapa-i),T=vert?alt:ancho,a=T[i],b=T[i+1],esc=(vert?Math.min(1.15,mw/1.25):Math.min(1.2,mw/3.6));
+  const s=mix(a[2],b[2],k)*esc,x=mix(a[0],b[0],k)*mw,y=mix(a[1],b[1],k)*mh;
+  raton.sx+=(raton.x-raton.sx)*Math.min(1,dt*4);raton.sy+=(raton.y-raton.sy)*Math.min(1,dt*4);
+  const f=golpeEscena,cae=(c,v)=>f[c]*=fijo?0:Math.exp(-dt*v);
+  vz+=(f.voz-vz)*Math.min(1,dt*9);cae('voz',.9);cae('sacudon',4);cae('chispa',2);ap+=(f.apagado-ap)*Math.min(1,dt*4);
+  pts.position.set(x,y,0);pts.scale.setScalar(s);pts.rotation.set(mix(a[3],b[3],k)+raton.sy*.08,raton.sx*.16+(vert?0:Math.sin(reloj*.25)*.08),0);
+  // En vertical el texto pasa por encima de la forma: se atenúa al avanzar dentro de la sección.
+  const n=Math.round(etapa),pasa=(scrollY-topes[n])/H,velo=n===3?0:vert?lis(.05,.45,pasa):n===4?lis(.25,.7,pasa):0;
+  u.t.value=reloj;u.etapa.value=Math.min(4.9999,etapa);u.voz.value=vz;u.sac.value=f.sacudon;u.chi.value=f.chispa;
+  u.brillo.value=(1-velo*.8)*(1-ap*.75*Math.max(0,1-Math.abs(etapa-1)));
+  u.A.value.copy(C[i]).lerp(C[i+1],k);u.B.value.copy(C2[i]).lerp(C2[i+1],k);u.borde.value=(H-(topes[5]-scrollY))*R.getPixelRatio();
+  u.ancho.value=W*R.getPixelRatio();u.izq.value=vert?0:.85*Math.max(0,1-etapa,etapa-4); // deja limpio el texto
+  luz.color.copy(u.A.value);
+
+  const ra=rel[i],rb=rel[i+1],o=V(mix(ra[0],rb[0],k),mix(ra[1],rb[1],k),i===2||i===1?.35*(i===1?k:1-k):0);
+  let luna=1; // en vertical no hay lugar libre para la luna
+  if(vert&&(i===2||i===3)){luna=i===2?1-k:k}
+  o.applyEuler(pts.rotation).multiplyScalar(s).add(pts.position);
+  const p=Math.min(1,(reloj-ini)/1.9),ee=1-Math.pow(1-p,3.2);
+  if(p<1)o.y+=Math.abs(Math.sin(p*Math.PI*3.2))*Math.pow(1-p,1.6)*.85*s;
+  else o.y+=Math.sin(reloj*.9)*.05*s;
+  dado.position.copy(o);dado.scale.setScalar(mix(ra[2],rb[2],k)*s*Math.max(.001,luna*(1-velo)));
+  dado.quaternion.copy(frente(num,o));
+  dado.quaternion.premultiply(qa.setFromAxisAngle(Y,Math.sin(reloj*.5)*.3+raton.sx*.35+(etapa-i<1?lis(0,1,etapa-i):0)*TAU)).premultiply(qa.setFromAxisAngle(X,Math.sin(reloj*.37)*.16+raton.sy*.25));
+  if(p<1)dado.quaternion.premultiply(qa.setFromAxisAngle(eje,(1-ee)*22));
+  else if(rodando){rodando=false;$('tirar').disabled=false;mostrar(num)}
+  matCara.emissiveIntensity=1.5+f.chispa*4+vz*2;
+  R.render(S,cam);
+  if(!fijo)requestAnimationFrame(cuadro);
+ }
+ addEventListener('scroll',()=>{if(quieto.matches)requestAnimationFrame(cuadro)},{passive:true});
+ quieto.addEventListener('change',()=>requestAnimationFrame(cuadro));
+ requestAnimationFrame(cuadro);
+}
+try{escena()}catch(e){console.warn('Sin escena 3D:',e.message);$('escena').remove()}
+}
+</script>
+</body>
+</html>
