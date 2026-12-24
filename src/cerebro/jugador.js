@@ -341,6 +341,7 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
       hueco: 'La mesa se quedó callada y te toca moverla a vos. Hacé algo por tu cuenta, sin comentar el silencio: avanzá hacia lo que tu personaje busca, explorá un detalle de la escena, proponé el próximo paso o sacale charla a un compañero. Si están en una pausa ajena al juego, usá pasar.',
     }[modo] + (suyas.length ? `\nLo último que dijiste fue: ${suyas.map((r) => `"${r.texto}"`).join(' ')} Ahora empezá de otra manera, con otra idea, y no repitas lo que ya pediste.${repetidos.length ? ` No nombres a ${repetidos.join(' ni a ')}.` : ''}` : '')
       + (propio(c.personaje) && `\nTenés ${propio(c.personaje)}. Si hace falta algo que podés hacer vos, hacelo vos en vez de pedírselo a otro.`);
+    if (['propia', 'hueco'].includes(modo) && this.vivo?.apretado) return '';
     // Si le dieron la palabra, no puede pasar: quedarse muda parece una falla.
     const fuera = [c.hoja ? 'editar_ficha' : 'armar_personaje', directo && 'pasar'];
     let uso = false, herramientas = HERRAMIENTAS.filter((h) => !fuera.includes(h.name));

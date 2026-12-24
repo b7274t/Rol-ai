@@ -22,7 +22,7 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
   const encender = useCallback(async (ia) => {
     locutor.current?.callar();
     locutor.current = new Locutor(ia.clave, { apuntar: (t) => ia.apuntar(t) });
-    const vivo = Parlante ? new Vivo(ia.clave, { apuntar: (t) => ia.apuntar(t), espera: 3500 }) : undefined; // solo el parlante propio reproduce lo que va llegando
+    const vivo = Parlante ? new Vivo(ia.clave, { apuntar: (t) => ia.apuntar(t), espera: 3500, descanso: 15000 }) : undefined; // solo el parlante propio reproduce lo que va llegando
     const c = new Cerebro({
       disco: AsyncStorage, ia, vivo,
       emitir: (e, d) => {

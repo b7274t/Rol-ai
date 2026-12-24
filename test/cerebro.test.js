@@ -408,7 +408,9 @@ test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', asy
   const antes = escenas.length;
   assert.deepEqual(await decir('Kaelen, abrí', { va: [] }, 250), ['Escribo.']); await decir('Kaelen, dale', { va: [] }, 110); await decir('Kaelen, ya', { va: [] }, 60);
   assert.equal(escenas.length, antes + 2, 'tras dos demoras seguidas descansa un rato'); assert.deepEqual(m.avisos, []);
-  await dormir(200); assert.equal((await decir('Kaelen, vamos', { va: [...di('Voy.'), FIN] }))[0].texto, 'Voy.', 'y después vuelve');
+  vivo.hasta = 0; vivo.fallas = 0; const ya = escenas.length; await m.c.mesa.hablar('hueco'); assert.equal(escenas.length, ya, 'si viene hablando mucho, guarda el cupo por minuto para cuando le hablan');
+  vivo.turnos = [];
+  assert.equal((await decir('Kaelen, vamos', { va: [...di('Voy.'), FIN] }))[0].texto, 'Voy.', 'y después vuelve');
   await decir('Kaelen, subiste de nivel', { va: [] }); assert.equal(escenas.length, antes + 3, 'la ficha la cambian los otros modelos');
   guion = { va: [...di('Aprovecho y abro.'), FIN] }; m.c.mesa.silencio = 40; const n = m.dichos.length, h = m.c.mesa.hablar('hueco'); await dormir(5); await m.c.pedir('hablando'); await h;
   assert.equal(m.dichos.length, n, 'si alguien habla mientras llena un silencio, le da lugar');

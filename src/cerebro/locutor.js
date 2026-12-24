@@ -91,7 +91,12 @@ export class Locutor {
 }
 
 export class Vivo extends Locutor {
+  turnos = []; // cuándo fue cada uno, en el último minuto
+
   get descansando() { return Date.now() < this.hasta; }
+
+  /** Cada turno gasta unos 10.000 de los 65.000 tokens por minuto: lo que queda es para cuando le hablan. */
+  get apretado() { return this.turnos.filter((t) => t > Date.now() - 60000).length >= 5; }
 
   /** Deja la conexión abierta con el papel ya leído. Cada turno usa una nueva: lo acumulado gasta cupo, y a la larga se traba. */
   preparar({ pj, system, herramientas }) { return this.conectar(perfilDe(pj, system, herramientas), 60000); }
@@ -142,6 +147,7 @@ export class Vivo extends Locutor {
         this.preparar(papel).then(() => {
           if (listo) return; // abrió tarde: queda para el próximo turno
           this.actual = yo; this.frases = FRASES;
+          this.turnos = [...this.turnos.slice(-9), Date.now()];
           this.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: escena }] }], turnComplete: true } }));
         }).catch(fin);
       });
