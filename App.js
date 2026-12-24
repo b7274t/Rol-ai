@@ -48,6 +48,7 @@ function Principal() {
     alDetener: () => setEscuchando(false),
   });
 
+  useEffect(() => { if (c?.id) mandar('microfono', { activo: escuchando }); }, [escuchando, c?.id, mandar]);
   useEffect(() => { AsyncStorage.getItem('rol-ia:tono').then((v) => v && setTonoLocal(Number(v))).catch(() => {}); }, []);
   const setTono = (v) => { setTonoLocal(v); AsyncStorage.setItem('rol-ia:tono', String(v)).catch(() => {}); };
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(''), 9000); return () => clearTimeout(t); }, [aviso]);

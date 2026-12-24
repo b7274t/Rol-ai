@@ -7,7 +7,7 @@ import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibi
 import { urlPdf } from '../src/cerebro/nivel20.js';
 import { Gemini } from '../src/cerebro/gemini.js';
 import { Cerebro } from '../src/cerebro/index.js';
-import { hablado } from '../src/cerebro/jugador.js';
+import { hablado, inventaTirada } from '../src/cerebro/jugador.js';
 
 const discoFalso = () => { const m = new Map(); return { getAllKeys: async () => [...m.keys()], getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => { m.set(k, v); } }; };
 const N = ['Kaelen Sombra', 'Kaelen', 'Kae'];
@@ -70,11 +70,11 @@ function geminiFalso(guion) {
   return { pedidos, ia: new Gemini('k', { traer }) };
 }
 
-async function montar(guion, tiempos = { espera: 60, esperaDirecta: 20, entreEvaluaciones: 0 }) {
+async function montar(guion, tiempos = {}) {
   const disco = discoFalso();
   const { ia, pedidos } = geminiFalso(guion);
   const dichos = [], avisos = [];
-  const c = await new Cerebro({ disco, ia, tiempos, emitir: (e, d) => { if (e === 'decir') dichos.push(d); if (e === 'aviso') avisos.push(d); } }).cargar();
+  const c = await new Cerebro({ disco, ia, tiempos: { espera: 60, esperaDirecta: 20, entreEvaluaciones: 0, silencio: 10, reintento: 15, ...tiempos }, emitir: (e, d) => { if (e === 'decir') dichos.push(d); if (e === 'aviso') avisos.push(d); } }).cargar();
   await c.pedir('crear', { nombre: 'Prueba' });
   await c.pedir('ficha', { cambios: { nombre: 'Kaelen' } });
   await c.pedir('ajustes', { dm: 'Lucas' });
@@ -95,7 +95,7 @@ test('partida: turno, iniciativa, pausa, reglas y persistencia', async () => {
   assert.equal(m.dichos.length, 1, 'no se mete en charlas ajenas');
 
   eva = { ganas: 9, regla: '', prohibe: [] }; guion.texto = '¡Corran, yo sostengo la soga!';
-  await m.c.pedir('oir', { texto: 'el puente empieza a caerse', quien: 'Lucas' }); await dormir(1700);
+  await m.c.pedir('oir', { texto: 'el puente empieza a caerse', quien: 'Lucas' }); await dormir(150);
   assert.equal(m.dichos.length, 2, 'toma la iniciativa');
 
   await m.c.pedir('oir', { texto: 'Kaelen silencio' }); await m.c.pedir('oir', { texto: 'aparece un dragón', quien: 'Lucas' }); await dormir(150);
@@ -115,12 +115,12 @@ test('partida: turno, iniciativa, pausa, reglas y persistencia', async () => {
 });
 
 test('cupo agotado: cambia de modelo y avisa si no queda ninguno', async () => {
-  let agotados = ['gemini-4-hydrogen'];
+  let agotados = ['gemini-3.5-flash-lite'];
   const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Voy.',
     antes: (u) => (agotados.some((x) => u.includes(`${x}:`)) ? res(429, { error: { message: 'quota', details: [{ retryDelay: '30s' }] } }) : null) });
   await m.c.pedir('turno'); await dormir(60);
-  assert.deepEqual(m.dichos, ['Voy.']); assert.match(m.pedidos.at(-1).url, /3\.6-flash/);
-  agotados = ['gemini'].concat(m.ia.modelos.jugador);
+  assert.deepEqual(m.dichos, ['Voy.']); assert.match(m.pedidos.at(-1).url, /3\.1-flash-lite/, 'en la mesa sigue el otro liviano');
+  agotados = ['gemini'].concat(m.ia.modelos.mesa);
   await m.c.pedir('turno'); await dormir(60);
   assert.match(m.avisos.at(-1), /cupo gratuito/);
   const antes = m.pedidos.length; await m.c.pedir('turno'); await dormir(60);
@@ -139,7 +139,7 @@ test('modelo lento: consulta a otro en paralelo y gana el primero', async () => 
 test('si el modelo cae a mitad de la jugada, otro la termina sin repetir la tirada', async () => {
   let n = 0;
   const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: 'Listo.', herramienta: { name: 'tirar_dado', args: { expresion: '1d20', motivo: 'Fuerza' } },
-    antes: (u) => (u.includes('4-hydrogen') && n++ > 0 ? res(503, { error: { message: 'high demand' } }) : null) });
+    antes: (u) => (u.includes('3.5-flash-lite') && n++ > 0 ? res(503, { error: { message: 'high demand' } }) : null) });
   m.pedidos.length = 0;
   const original = m.ia.traer;
   m.ia.traer = async (u, op) => (JSON.stringify(op.body).includes('Ya usaste herramientas') ? dice([{ text: 'Listo.' }]) : original(u, op));
@@ -192,6 +192,8 @@ test('Nivel20: manda el PDF y arma la ficha; clave y modelos', async () => {
 test('no se queda trabada narrando silencios ni copiándose', async () => {
   for (const x of ['*Silencio sepulcral.*', 'Kaelen guarda silencio.', '(Silencio incómodo)', '...']) assert.equal(hablado(x), '', x);
   assert.equal(hablado('*Silencio sepulcral.* ¿Nadie abre la puerta?'), '¿Nadie abre la puerta?');
+  const tirada = [{ tipo: 'sistema', texto: 'Iniciativa: 1d20 [5] +3 = 8' }];
+  for (const [x, inventa] of [['Dieciocho de iniciativa.', true], ['Saqué un 17 en Percepción.', true], ['Tengo ocho de iniciativa.', false], ['Saqué 8.', false], ['Saco la daga y tiro 2d6.', false]]) assert.equal(inventaTirada(x, tirada), inventa, x);
   for (const x of ['¡Hagan silencio!', 'Hago silencio y apoyo la oreja en la puerta.', 'Saqué 17 (13 más 4).']) assert.equal(hablado(x), x);
 
   const m = await montar({ evaluar: () => ({ ganas: 0, regla: '', prohibe: [] }), texto: '' });
@@ -208,6 +210,53 @@ test('no se queda trabada narrando silencios ni copiándose', async () => {
   assert.equal(m.dichos.at(-1), 'Pregunto si alguien trajo ganzúas.');
   await turno('Sí.'); await m.c.pedir('oir', { texto: '¿Y a la izquierda también, Kaelen?', quien: 'Lucas' }); await turno('Sí.');
   assert.deepEqual(m.dichos.slice(2), ['Sí.', 'Sí.'], 'una respuesta corta puede repetirse');
+  await turno('Le lanzo un rayo de fuego a la araña.', 'Rayo de fuego: 17 para impactar.', 'El rayo sale torcido.');
+  assert.match(pedidos.at(-1).t, /todavía no lo hiciste/); assert.equal(m.dichos.at(-1), 'Rayo de fuego: 17 para impactar.', 'un ataque anunciado sin tirar se rehace');
   await turno('Silencio total.', '...');
-  assert.equal(m.dichos.length, 4); assert.match(m.avisos.at(-1), /No supo qué decir/);
+  assert.equal(m.dichos.length, 5); assert.match(m.avisos.at(-1), /No supo qué decir/);
+});
+
+test('reacciona: nombre mal oído, charla abierta, silencios, gente que no para de hablar y caídas de Gemini', async () => {
+  let eva = { le_hablan: false, ganas: 0, regla: '', prohibe: [] }, caidas = 0, n = 0;
+  const guion = { evaluar: () => eva, get texto() { return `Paso${++n}.`; }, antes: () => (caidas-- > 0 ? res(503, { error: { message: 'high demand' } }) : null) };
+  const m = await montar(guion, { espera: 40, esperaDirecta: 10, entreEvaluaciones: 60000, hueco: 60, tope: 120 });
+  const oir = async (texto, ms = 80) => { await m.c.pedir('oir', { texto, quien: 'Ana' }); await dormir(ms); };
+  await oir('qué lindo día'); // gasta la evaluación espontánea
+  await oir('la puerta es de hierro'); assert.equal(m.dichos.length, 0);
+  eva = { ...eva, le_hablan: true };
+  await oir('kalen abrí la puerta'); assert.equal(m.dichos.length, 1, 'un nombre parecido se mira enseguida');
+  await oir('bueno pero apurate'); assert.equal(m.dichos.length, 2, 'lo que sigue a su respuesta no espera');
+  eva = { ...eva, le_hablan: false };
+  caidas = 4; await oir('Kaelen escuchame', 150); assert.equal(m.dichos.length, 3, 'si Gemini se cae, prueba de nuevo');
+  assert.deepEqual(m.avisos, []);
+
+  await m.c.pedir('microfono', { activo: true }); await oir('se quedan en la sala', 900);
+  assert.equal(m.dichos.length, 5, 'llena el silencio dos veces y después espera a que alguien hable');
+  await m.c.pedir('microfono', { activo: false }); await oir('sigue todo igual', 300);
+  assert.equal(m.dichos.length, 5, 'con el micrófono apagado no habla sola');
+
+  await m.c.pedir('oir', { texto: 'todos corran', quien: 'Lucas' }); eva = { ...eva, ganas: 9 };
+  for (let i = 0; i < 25; i++) { await m.c.pedir('hablando'); await dormir(10); }
+  await dormir(60);
+  assert.equal(m.dichos.length, 6, 'si nadie se calla, igual reacciona');
+  m.c.cerrar();
+});
+
+test('si le hablan mientras piensa, contesta una sola vez y a lo último', async () => {
+  const m = await montar({ evaluar: () => ({ le_hablan: false, ganas: 9, regla: '', prohibe: [] }), texto: '' }, { espera: 10 });
+  const vistos = [], original = m.ia.generar.bind(m.ia); let falla = 0;
+  m.ia.generar = async (p) => {
+    if (p.esquema) return original(p);
+    const t = p.contents('x')[0].parts[0].text; vistos.push(t); await dormir(60);
+    if (vistos.length === falla) throw new Error('saturado');
+    return { modelo: 'x', contenido: {}, llamadas: [], texto: `Respuesta ${vistos.length}.` };
+  };
+  await m.c.pedir('oir', { texto: 'cae una viga', quien: 'Lucas' }); await dormir(50);
+  await m.c.pedir('oir', { texto: 'Kaelen iluminá', quien: 'Ana' }); await dormir(300);
+  assert.deepEqual(m.dichos, ['Respuesta 2.']); assert.match(vistos[1], /Kaelen iluminá[\s\S]*Te hablan a vos/);
+
+  falla = 4; // se cae justo cuando vuelve a pensar porque le hablaron
+  await m.c.pedir('oir', { texto: 'cae otra viga', quien: 'Lucas' }); await dormir(50);
+  await m.c.pedir('oir', { texto: 'Kaelen corré', quien: 'Ana' }); await dormir(400);
+  assert.equal(m.dichos.length, 2, 'y si Gemini se cae ahí, no se pierde'); assert.deepEqual(m.avisos, []);
 });

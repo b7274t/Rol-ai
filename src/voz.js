@@ -80,10 +80,11 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
 
   const terminar = useCallback(() => {
     r.enCola = Math.max(0, r.enCola - 1);
-    if (r.enCola === 0) { setHablando(false); r.fallas = 0; clearTimeout(r.timer); r.timer = setTimeout(iniciar, 400); }
+    if (r.enCola === 0) { setHablando(false); r.fallas = 0; clearTimeout(r.timer); r.timer = setTimeout(iniciar, 150); }
   }, [r, iniciar]);
 
   const hablar = useCallback((texto) => {
+    if (r.ultimoParcial && r.enCola === 0) entregar(r.ultimoParcial); // lo que alguien venía diciendo no se pierde
     r.enCola += 1;
     r.ultimoParcial = '';
     setHablando(true);
@@ -93,7 +94,7 @@ export function useVoz({ activo, nombres, tono, alFrase, alParcial, alAviso, alD
     // Algunos celulares no avisan que terminó de hablar, y el micrófono quedaba apagado para siempre.
     const vigia = setInterval(() => Speech.isSpeakingAsync().then((si) => { if (!si) fin(); }, fin), 5000);
     Speech.speak(texto, { language: 'es-AR', pitch: r.p.tono, onBoundary: () => { nivel.current = 1; }, onDone: fin, onStopped: fin, onError: fin });
-  }, [r, terminar]);
+  }, [r, entregar, terminar]);
 
   const callar = useCallback(() => { Speech.stop(); r.enCola = 0; setHablando(false); reintentar(); }, [r, reintentar]);
 

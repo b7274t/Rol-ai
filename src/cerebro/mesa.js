@@ -1,18 +1,34 @@
 // Una mesa por campaña: escucha, decide cuándo hablar y mantiene la memoria.
-import { detectarComando } from './comandos.js';
+import { detectarComando, normalizar } from './comandos.js';
 
 const LARGO_MAX = 160, CONSERVAR = 70;
 
+// Después de hablar, lo que sigue suele ser una respuesta para el personaje aunque no lo nombren.
+const CHARLA = 25000;
+const PARA_TODOS = /\?|\b(que (hacen|hacemos|dicen|opinan|quieren)|quien|quienes|alguien|todos|ustedes|ayuda|auxilio|cuidado|socorro)\b/;
+const AL_GRUPO = /\b(que (hacen|hacemos|van a hacer|quieren hacer)|tiren)\b/; // le toca a cualquiera: no hace falta evaluarlo
+const SUENA_A_REGLA = /\b(reglas?|prohibid\w+|permit\w+|no se (puede|puedan|vale|usa)|en esta (mesa|campana)|nada de)\b/;
+
 export class Mesa {
-  constructor({ campana, almacen, jugador, emitir, espera = 3500, esperaDirecta = 1200, entreEvaluaciones = 8000 }) {
-    Object.assign(this, { c: campana, almacen, jugador, emitir, espera, esperaDirecta, entreEvaluaciones });
+  /**
+   * espera: silencio que deja antes de pensar si interviene; esperaDirecta: si le hablan. tope y topeDirecto: lo más que
+   * espera si nadie se calla. hueco: silencio de la mesa que lo impulsa a hacer algo por su cuenta. silencio: pausa que espera para no pisar a nadie.
+   */
+  constructor({ campana, almacen, jugador, emitir, espera = 1800, esperaDirecta = 500, tope = 12000, topeDirecto = 3000, entreEvaluaciones = 8000, hueco = 12000, silencio = 1200, reintento = 2500 }) {
+    Object.assign(this, { c: campana, almacen, jugador, emitir, espera, esperaDirecta, tope, topeDirecto, entreEvaluaciones, hueco, silencio, reintento });
     this.nuevos = [];
-    this.directo = false;
-    this.mencionado = false;
+    this.directo = false; // le dieron la palabra
+    this.mencionado = false; // dijeron su nombre
+    this.urgente = false; // puede ser para él: conviene mirarlo ya
+    this.atrasado = false; // lo nuevo llegó antes de lo último que dijo
+    this.desde = 0; // cuándo llegó lo primero que todavía no pensó
     this.ocupado = false;
+    this.abierto = false; // micrófono
+    this.huecos = 2; // silencios que ya llenó desde que alguien habló; empieza callado
     this.ultimoAudio = 0;
     this.ultimaVoz = 0;
     this.ultimaEvaluacion = 0;
+    this.inicio = Date.now();
   }
 
   get nombres() { return [this.c.personaje.nombre, this.c.personaje.nombre.split(' ')[0], ...this.c.personaje.apodos].filter(Boolean); }
@@ -29,19 +45,24 @@ export class Mesa {
   hablando() {
     this.ultimoAudio = Date.now();
     if (this.temporizador) this.programar();
+    this.vigilarHueco();
   }
+
+  microfono(activo) { this.abierto = activo; this.vigilarHueco(); }
 
   oir({ texto, quien }) {
     texto = String(texto ?? '').trim().slice(0, 2000);
     if (!texto) return;
     quien = String(quien || 'Alguien').slice(0, 40);
     this.ultimoAudio = Date.now();
+    this.desde ||= Date.now();
+    this.huecos = 0;
     this.nuevos.push(this.anotar(quien, texto));
 
     const comando = detectarComando(texto, this.nombres);
     if (comando === 'pausa') {
       this.c.pausado = true;
-      this.directo = this.mencionado = false;
+      this.directo = this.mencionado = this.urgente = false;
       this.nuevos = [];
       this.cancelar();
       this.emitir('callar');
@@ -50,56 +71,88 @@ export class Mesa {
     if (comando === 'seguir') this.c.pausado = false;
     if (comando === 'turno') { this.c.pausado = false; this.directo = true; }
     if (comando === 'mencion') this.mencionado = true;
+    if (comando === 'quizas' || Date.now() - this.ultimaVoz < CHARLA || PARA_TODOS.test(normalizar(texto)) || texto.includes('?')) this.urgente = true;
     this.publicar();
     this.programar();
+    this.vigilarHueco();
   }
 
   darTurno() { this.c.pausado = false; this.directo = true; this.publicar(); this.programar(0); }
 
-  cancelar() { clearTimeout(this.temporizador); this.temporizador = null; }
+  cancelar() { clearTimeout(this.temporizador); clearTimeout(this.reloj); this.temporizador = null; }
 
-  programar(ms = this.directo || this.mencionado ? this.esperaDirecta : this.espera) {
-    // Espacia las evaluaciones espontáneas para cuidar el cupo gratuito. Si lo llaman, no espera.
-    if (!this.directo) ms = Math.max(ms, this.ultimaEvaluacion + this.entreEvaluaciones - Date.now());
-    this.cancelar();
+  programar(ms) {
+    const ahora = Date.now(), llamado = this.directo || this.mencionado;
+    ms ??= llamado ? this.esperaDirecta : this.urgente ? this.esperaDirecta * 2 : this.espera;
+    // Espacia las evaluaciones espontáneas para cuidar el cupo gratuito.
+    if (!llamado && !this.urgente) ms = Math.max(ms, this.ultimaEvaluacion + this.entreEvaluaciones - ahora);
+    // Si nadie para de hablar, no espera para siempre.
+    if (this.desde) ms = Math.min(ms, Math.max(0, this.desde + (llamado ? this.topeDirecto : this.tope) - ahora));
+    clearTimeout(this.temporizador);
     this.temporizador = setTimeout(() => {
       this.temporizador = null;
       this.pensar().catch((e) => { this.emitir('aviso', e.message); });
     }, ms);
   }
 
-  async pensar() {
+  /** Si la mesa se queda callada, el personaje hace algo por su cuenta. Dos veces como mucho, hasta que alguien hable. */
+  vigilarHueco() {
+    clearTimeout(this.reloj);
+    if (!this.abierto || this.c.pausado || !this.c.iniciativa || !this.c.personaje.nombre || this.huecos >= 2) return;
+    const callados = Math.max(this.ultimoAudio, this.ultimaVoz), ms = this.hueco * (1.5 - this.c.iniciativa / 10) * (1 + this.huecos);
+    this.reloj = setTimeout(() => {
+      if (this.ocupado || this.temporizador) return this.vigilarHueco();
+      this.huecos += 1;
+      this.pensar('hueco').catch((e) => console.warn('hueco:', e.message));
+    }, Math.max(1000 * Math.min(1, this.hueco / 1000), callados + ms - Date.now()));
+  }
+
+  async pensar(modo) {
     if (this.ocupado) return;
     this.ocupado = true;
-    const { directo, mencionado, nuevos } = this;
-    this.directo = this.mencionado = false;
-    this.nuevos = [];
+    const { directo, mencionado, urgente, atrasado, nuevos } = this;
+    this.directo = this.mencionado = this.urgente = this.atrasado = false;
+    this.nuevos = []; this.desde = 0;
+    const dicho = normalizar(nuevos.map((n) => n.texto).join(' '));
+    modo ??= directo ? 'directo' : mencionado ? 'mencion' : this.c.iniciativa && !atrasado && AL_GRUPO.test(dicho) ? 'propia' : undefined;
     try {
-      let hablar = directo;
-      if (nuevos.length) {
-        // En un turno directo no se espera la evaluación para no demorar la respuesta.
+      if (nuevos.length && (!modo || SUENA_A_REGLA.test(dicho))) {
         this.ultimaEvaluacion = Date.now();
         const evaluacion = this.jugador.evaluar(this.c, nuevos).then((e) => { this.anotarRegla(e, nuevos); return e; });
-        if (directo) evaluacion.catch((e) => console.warn('evaluar:', e.message));
-        else hablar = this.quiereHablar((await evaluacion).ganas, mencionado);
+        // Si ya sabe que le hablan no espera la evaluación, para no demorar la respuesta.
+        if (modo) evaluacion.catch((e) => console.warn('evaluar:', e.message));
+        else {
+          // Si la evaluación falla y podía ser para él, que decida al contestar.
+          const e = await evaluacion.catch((x) => { if (urgente) return { leHablan: true }; throw x; });
+          modo = e.leHablan ? 'mencion' : this.quiereHablar(e.ganas - (atrasado ? 3 : 0)) ? 'propia' : undefined;
+        }
       }
-      if (hablar && !this.c.pausado) await this.hablar(directo);
+      if (modo && !this.c.pausado) await this.hablar(modo);
+      this.reintentado = false;
       this.compactar(); // en segundo plano, para no demorar el próximo turno
+    } catch (e) {
+      // Una caída de Gemini no puede dejar a alguien esperando: prueba una vez más antes de avisar.
+      modo = e.modo ?? modo; // mientras pensaba le pudieron haber hablado
+      if (!['directo', 'mencion'].includes(modo) || this.reintentado || this.c.pausado) { this.reintentado = false; throw e; }
+      this.reintentado = true;
+      if (modo === 'directo') this.directo = true; else this.mencionado = true;
+      clearTimeout(this.temporizador);
+      this.temporizador = setTimeout(() => this.programar(0), this.reintento);
     } finally {
       this.ocupado = false;
       this.emitir('estado', 'escuchando');
-      if (this.nuevos.length || this.directo) this.programar();
+      if (!this.reintentado && (this.nuevos.length || this.directo)) this.programar();
+      this.vigilarHueco();
     }
   }
 
-  /** iniciativa 0: solo habla si lo llaman. 10: interviene ante cualquier motivo. */
-  quiereHablar(ganas, mencionado) {
-    if (this.c.pausado) return false;
-    if (this.c.iniciativa === 0) return mencionado && ganas >= 6;
-    let umbral = Math.max(1, 10 - this.c.iniciativa);
-    if (Date.now() - this.ultimaVoz < 25000) umbral += 2; // recién habló: que dé lugar
-    if (mencionado) umbral = Math.min(umbral, 5);
-    return ganas >= Math.min(10, umbral);
+  /** Cuánto motivo necesita. iniciativa 0: solo habla si le hablan. 10: interviene ante cualquier cosa. */
+  quiereHablar(ganas) {
+    if (this.c.pausado || !this.c.iniciativa) return false;
+    const callado = Date.now() - Math.max(this.ultimaVoz, this.inicio);
+    // Recién habló: que dé lugar. Cuanto más tiempo lleva callado, menos motivo necesita.
+    const umbral = 10 - this.c.iniciativa + (callado < 12000 ? 1 : -Math.min(2, Math.floor(callado / 45000)));
+    return ganas >= Math.min(10, Math.max(1, umbral));
   }
 
   anotarRegla({ regla, prohibe }, nuevos) {
@@ -116,22 +169,36 @@ export class Mesa {
     this.anotar('Sistema', `Regla de la mesa: ${regla}`, 'sistema');
   }
 
-  async hablar(directo) {
+  /** modo: 'directo' (le dieron la palabra), 'mencion' (le hablan), 'propia' (tiene un motivo) o 'hueco' (la mesa se calló). */
+  async hablar(modo) {
     this.emitir('estado', 'pensando');
-    const texto = await this.jugador.actuar(this.c, {
-      directo,
-      alUsar: (herramienta, salida) => {
-        // Lo que lee en los libros es para ella; del creador alcanza con cómo quedó.
-        if (herramienta !== 'consultar') this.anotar('Sistema', herramienta === 'armar_personaje' ? salida.split('\n').at(-1) : salida, 'sistema');
-        this.publicar();
-      },
-    });
-    if (!texto && directo && !this.c.pausado) this.emitir('aviso', 'No supo qué decir. Contale algo de la escena y dale la palabra de nuevo.');
+    let texto, uso = false;
+    const alUsar = (herramienta, salida) => {
+      uso = true;
+      // Lo que lee en los libros es para ella; del creador alcanza con cómo quedó.
+      if (herramienta !== 'consultar') this.anotar('Sistema', herramienta === 'armar_personaje' ? salida.split('\n').at(-1) : salida, 'sistema');
+      this.publicar();
+    };
+    for (let vuelta = 0; vuelta < 2; vuelta++) {
+      // Lo que ya llegó entra en esta respuesta: que no lo conteste otra vez después.
+      if (this.nuevos.length && !SUENA_A_REGLA.test(normalizar(this.nuevos.map((n) => n.texto).join(' ')))) {
+        modo = this.directo ? 'directo' : this.mencionado && modo !== 'directo' ? 'mencion' : modo;
+        this.directo = this.mencionado = this.urgente = false;
+        this.nuevos = []; this.desde = 0;
+      }
+      texto = await this.jugador.actuar(this.c, { modo, alUsar }).catch((e) => { throw Object.assign(e, { modo }); });
+      // Si dijeron algo más mientras pensaba, lo piensa de nuevo una vez para no contestar tarde. Lo que ya tiró, vale.
+      if (uso || !this.nuevos.length || this.c.pausado) break;
+    }
+    if (!texto && modo === 'directo' && !this.c.pausado) this.emitir('aviso', 'No supo qué decir. Contale algo de la escena y dale la palabra de nuevo.');
     if (!texto || this.c.pausado) return;
-    // Si habla por iniciativa propia, espera un hueco en la conversación (hasta 6 segundos).
-    for (let i = 0; !directo && i < 20 && Date.now() - this.ultimoAudio < 1200; i++) await new Promise((r) => setTimeout(r, 300));
+    // Espera un hueco en la conversación: poco si le hablaron, más si se mete por su cuenta.
+    const limite = Date.now() + (['directo', 'mencion'].includes(modo) ? 4000 : 6000);
+    while (Date.now() < limite && Date.now() - this.ultimoAudio < this.silencio) await new Promise((r) => setTimeout(r, Math.min(200, this.silencio)));
     if (this.c.pausado) return;
-    this.ultimaVoz = Date.now();
+    // Lo que dijeron mientras pensaba puede ser lo mismo repetido o el final de la frase: que lo mire antes de contestar dos veces.
+    if (this.nuevos.length) { this.mencionado = false; this.urgente = this.atrasado = true; }
+    this.ultimaVoz = Date.now() + texto.split(/\s+/).length * 370; // cuando termine de decirlo
     this.anotar(this.c.personaje.nombre || 'Personaje', texto, 'personaje');
     this.publicar();
     this.emitir('decir', texto);

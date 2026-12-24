@@ -129,7 +129,7 @@ const discoFalso = () => { const m = new Map(); return { getAllKeys: async () =>
 /** Una IA de mentira que llama a las herramientas del guion, una por vuelta, y lee lo que le contestan. */
 const conGuion = async (guion) => {
   const vistos = [];
-  const ia = { modelos: { jugador: ['x'] }, generar: async ({ contents, herramientas, forzar }) => {
+  const ia = { modelos: { jugador: ['x'], mesa: ['x'] }, generar: async ({ contents, herramientas, forzar }) => {
     const partes = (typeof contents === 'function' ? contents('x') : contents).at(-1).parts;
     const r = partes[0].functionResponse?.response; vistos.push(r?.result ?? r?.error ?? partes.at(-1).text);
     const paso = guion.shift();

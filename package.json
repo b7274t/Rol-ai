@@ -25,7 +25,8 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "simular": "NODE_USE_ENV_PROXY=1 node --no-warnings pruebas/simulador/simular.mjs"
   },
   "private": true
 }

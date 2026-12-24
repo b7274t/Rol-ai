@@ -26,6 +26,10 @@ El APK va firmado con la clave de pruebas de Expo: sirve para uso personal, no p
 | "Kaelen, podés hablar" | Vuelve |
 | "En esta mesa no hay artífices" | Lo toma como regla |
 
+No hace falta decir una frase exacta: contesta si le hablan aunque el micrófono entienda mal su nombre, sigue la charla después de hablar, opina cuando el DM le pregunta al grupo y, con el micrófono prendido, hace algo por su cuenta si la mesa se queda callada. En **Campaña, Iniciativa propia** se elige cuánto: con "Solo si lo llaman" no se mete nunca.
+
+En la mesa usa los modelos livianos de Gemini, que contestan en un segundo y tienen más cupo gratuito. Los grandes dan 20 pedidos por día cada uno: quedan de respaldo y para crear personajes y leer libros.
+
 Una regla se aplica directamente si en "Habla" está marcado el DM. Si no, pide confirmación en Campaña.
 
 ## El creador de personajes

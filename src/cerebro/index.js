@@ -86,6 +86,7 @@ export class Cerebro {
       case 'oir': return mesa.oir(d);
       case 'hablando': return mesa.hablando();
       case 'turno': return mesa.darTurno();
+      case 'microfono': return mesa.microfono(!!d.activo);
       case 'ajustes':
         if (d.nombre !== undefined) c.nombre = corto(d.nombre, 80) || c.nombre;
         if (d.nivel20 !== undefined) c.nivel20 = d.nivel20 ? urlPersonaje(d.nivel20) : '';

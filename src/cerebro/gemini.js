@@ -2,9 +2,12 @@
 // si uno falla se pasa al siguiente, y si tarda se consulta a otro en paralelo y gana el primero que conteste.
 const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
+// El plan gratuito da 20 pedidos por día a cada modelo grande: alcanzan para crear personajes y leer libros, no para
+// una noche de juego. En la mesa hablan los livianos, que tienen mucho más cupo y contestan en un segundo.
 export const MODELOS = {
+  mesa: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.8-flash'],
   jugador: ['gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
-  rapido: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.6-flash'],
+  rapido: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'], // al revés que en la mesa: cada uno tiene su cupo por minuto
 };
 
 export class Gemini {
@@ -47,8 +50,9 @@ export class Gemini {
     }
     const hay = (d.models ?? []).filter((m) => m.supportedGenerationMethods?.includes('generateContent')).map((m) => m.name.replace('models/', ''));
     const otros = hay.filter((m) => /^gemini-[3-9][\d.]*-flash(-lite)?$/.test(m)).sort().reverse();
-    const elegir = (pref) => { const x = pref.filter((m) => hay.includes(m)); return x.length ? x : otros.slice(0, 3); };
-    const modelos = { jugador: elegir(this.modelos.jugador), rapido: elegir(this.modelos.rapido) };
+    const livianos = [...otros].sort((a, b) => b.endsWith('lite') - a.endsWith('lite'));
+    const elegir = (pref, resto) => { const x = pref.filter((m) => hay.includes(m)); return x.length ? x : resto.slice(0, 3); };
+    const modelos = { mesa: elegir(this.modelos.mesa, livianos), jugador: elegir(this.modelos.jugador, otros), rapido: elegir(this.modelos.rapido, livianos) };
     if (!modelos.jugador.length) throw new Error('Esa clave no tiene modelos Gemini Flash disponibles.');
     this.modelos = modelos;
     return modelos;
@@ -71,7 +75,7 @@ export class Gemini {
   }
 
   /**
-   * `modelos` puede ser 'jugador', 'rapido' o una lista. `contents` puede ser una función (modelo) => contents.
+   * `modelos` puede ser 'mesa', 'jugador', 'rapido' o una lista. `contents` puede ser una función (modelo) => contents.
    * `paciencia`: milisegundos antes de consultar a otro modelo en paralelo.
    * Devuelve { modelo, contenido, texto, llamadas }.
    */
@@ -111,7 +115,7 @@ export class Gemini {
     });
   }
 
-  async intentar(modelo, { system, contents, herramientas, esquema, forzar, largo = 8000 }, corte) {
+  async intentar(modelo, { system, contents, herramientas, esquema, forzar, largo = 8000, razonar = 'LOW' }, corte) {
     try {
       const d = await this.pedir(`/models/${modelo}:generateContent`, {
         systemInstruction: { parts: [{ text: system }] },
@@ -119,7 +123,7 @@ export class Gemini {
         ...(herramientas && { tools: [{ functionDeclarations: herramientas }] }),
         ...(forzar && { toolConfig: { functionCallingConfig: { mode: 'ANY' } } }),
         generationConfig: {
-          maxOutputTokens: largo, thinkingConfig: { thinkingLevel: 'LOW' },
+          maxOutputTokens: largo, thinkingConfig: { thinkingLevel: razonar },
           ...(esquema && { responseMimeType: 'application/json', responseJsonSchema: esquema }),
         },
       }, largo > 8000 ? 150000 : 30000, corte);

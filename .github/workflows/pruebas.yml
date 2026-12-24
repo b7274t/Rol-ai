@@ -55,8 +55,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: ./pruebas/emulador.sh
-      - name: Publicar capturas
+      - name: Resultado
         if: always()
+        run: cat salida/maestro.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulador, path: salida }
+      - name: Publicar capturas
+        if: always() && github.ref == 'refs/heads/pruebas'
         run: |
           cd salida && git init -q -b resultados && git add -A
           git -c user.name=pruebas -c user.email=pruebas@users.noreply.github.com commit -qm "Resultados ${{ github.run_number }}"
