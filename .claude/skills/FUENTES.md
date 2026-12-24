@@ -14,3 +14,4 @@
 - ponytail-review: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
 - ponytail-task-to-pr: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
 - ponytail: https://github.com/DietrichGebert/ponytail @ c01848810e995f356b91dfcf5d1d24fa8c5dda67
+- motionsites-web-builder: https://github.com/Motionsites-AI/claude-skill @ a57e6d245ec4982fd804db5ac38711569bdfd094 (MIT; examples/ y media/ se bajan con scripts/fetch.sh)
