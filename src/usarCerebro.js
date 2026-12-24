@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Cerebro } from './cerebro/index.js';
 import { Gemini } from './cerebro/gemini.js';
-import { Locutor } from './cerebro/locutor.js';
+import { Locutor, Vivo } from './cerebro/locutor.js';
+import Parlante from './parlante';
 
 const CLAVE = 'gemini-clave', ULTIMA = 'rol-ia:ultima';
 
@@ -21,11 +22,12 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
   const encender = useCallback(async (ia) => {
     locutor.current?.callar();
     locutor.current = new Locutor(ia.clave, { apuntar: (t) => ia.apuntar(t) });
+    const vivo = Parlante ? new Vivo(ia.clave, { apuntar: (t) => ia.apuntar(t), espera: 3500 }) : undefined; // solo el parlante propio reproduce lo que va llegando
     const c = new Cerebro({
-      disco: AsyncStorage, ia,
+      disco: AsyncStorage, ia, vivo,
       emitir: (e, d) => {
         if (e === 'campana') setCampana(d);
-        else if (e === 'estado') { setEstado(d); if (d === 'pensando') locutor.current.preparar(c.mesa.c.personaje); }
+        else if (e === 'estado') { setEstado(d); if (d === 'pensando' && (!vivo || vivo.descansando)) locutor.current.preparar(c.mesa.c.personaje); }
         else if (e === 'catalogo') setBiblioteca(d);
         else if (e === 'decir') avisos.current.alDecir(d);
         else if (e === 'callar') avisos.current.alCallar();

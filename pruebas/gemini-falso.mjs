@@ -22,11 +22,19 @@ const servidor = http.createServer((q, r) => {
     r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(d));
   });
 }).listen(8080);
-// La voz: contesta un tono de dos segundos, en trozos y en binario como Google.
+// El modelo en vivo: tira un dado y contesta un tono de dos segundos, en trozos y en binario como Google. La primera vez se queda mudo, para que la app reintente.
+let turnos = 0;
 new WS.Server({ server: servidor }).on('connection', (ws) => ws.on('message', (m) => {
   const d = JSON.parse(m), dar = (x) => ws.send(Buffer.from(JSON.stringify(x)));
   if (d.setup) return dar({ setupComplete: {} });
-  console.log('voz', d.clientContent.turns[0].parts[0].text);
+  const texto = d.clientContent?.turns[0].parts[0].text, FIN = { serverContent: { turnComplete: true } };
+  if (texto && !texto.startsWith('Leé: ')) {
+    console.log('en vivo', ++turnos, texto.length);
+    if (turnos > 1) dar({ toolCall: { functionCalls: [{ id: `f${turnos}`, name: 'tirar_dado', args: { expresion: '1d20+7', motivo: 'Sigilo' } }] } });
+    return dar(FIN);
+  }
+  console.log('voz', texto ?? d.toolResponse.functionResponses[0].response.result);
+  if (d.toolResponse) dar({ serverContent: { outputTranscription: { text: 'Avanzo pegado a la pared, sin hacer ruido.' } } });
   for (let i = 0; i < 20; i++) dar({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.from(Int16Array.from({ length: 2400 }, (_, j) => 9000 * Math.sin((i * 2400 + j) * 0.06)).buffer).toString('base64') } }] } } });
-  return dar({ serverContent: { turnComplete: true } });
+  return dar(FIN);
 }));

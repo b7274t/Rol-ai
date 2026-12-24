@@ -38,7 +38,7 @@ function Principal() {
     nombres: c ? [c.personaje.nombre, ...c.personaje.apodos, c.dm, ...c.jugadores].filter(Boolean) : [],
     alFrase: (texto, sigue) => mandar('oir', { texto, quien, sigue }),
     alParcial: () => {
-      if (Date.now() - ultimoParcial.current < 700) return;
+      if (Date.now() - ultimoParcial.current < 200) return; // así sabe al momento que alguien habla y no lo pisa
       ultimoParcial.current = Date.now();
       mandar('hablando');
     },

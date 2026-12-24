@@ -79,7 +79,7 @@ function iaSimulada(cuerpo, r) {
 
 async function partida(b, url, inicio, nombre, lineas) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage(), r = azar(nombre);
-  const pedidos = [], errores = [], audio = [], dichos = []; let cero = 0;
+  const pedidos = [], errores = [], audio = [], vivos = []; let cero = 0;
   p.on('pageerror', (e) => errores.push(e.message));
   await ctx.addInitScript((g) => { window.__K = g.K; if (!localStorage.length) for (const [k, v] of Object.entries(g.inicio)) localStorage.setItem(k, v); }, { K, inicio });
   await ctx.addInitScript({ path: path.join(AQUI, 'sala.js') });
@@ -102,13 +102,13 @@ async function partida(b, url, inicio, nombre, lineas) {
     await new Promise((ok) => setTimeout(ok, s.demora / K));
     return s.estado ? da(s.estado, s.d) : da(200, { candidates: [{ content: { role: 'model', parts: [{ text: s.d.texto }] }, finishReason: 'STOP' }] });
   });
-  // La voz: pasa por acá para ponerle la clave, o contesta un silencio del largo de la frase si la IA es simulada.
+  // El modelo en vivo: pasa por acá para ponerle la clave, o contesta un silencio del largo de la frase si la IA es simulada.
   await p.routeWebSocket(/BidiGenerateContent/, (pagina) => {
-    let texto = ''; const leer = (m) => { texto = (JSON.parse(m).clientContent?.turns[0].parts[0].text ?? '').replace(/^Leé: /, ''); };
+    let turno; const leer = (m) => { const t = JSON.parse(m).clientContent?.turns[0].parts[0].text; if (t && !t.startsWith('Leé: ')) vivos.push(turno = { t: +((Date.now() - cero) / 1000).toFixed(1), inicio: Date.now() }); };
     if (CLAVE) {
       const ws = new WebSocket(pagina.url().replace(/key=[^&]*/, `key=${CLAVE}`)), cola = []; ws.binaryType = 'arraybuffer';
       ws.onopen = () => cola.splice(0).forEach((m) => ws.send(m));
-      ws.onmessage = (e) => { const t = typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString(); for (const [, x] of t.matchAll(/"data":\s*"([^"]+)"/g)) { if (texto) { dichos.push(texto); texto = ''; } audio.push(Buffer.from(x, 'base64')); } pagina.send(t); };
+      ws.onmessage = (e) => { const t = typeof e.data === 'string' ? e.data : Buffer.from(e.data).toString(); const d = JSON.parse(t); if (turno) { turno.tokens = d.usageMetadata?.totalTokenCount ?? turno.tokens; if (d.toolCall) turno.usa = [turno.usa, ...d.toolCall.functionCalls.map((y) => y.name)].filter(Boolean).join(); } for (const [, x] of t.matchAll(/"data":\s*"([^"]+)"/g)) { if (turno) turno.ms ??= Date.now() - turno.inicio; audio.push(Buffer.from(x, 'base64')); } pagina.send(t); };
       ws.onclose = (e) => { if (e.code !== 1000 && !/inactivity/.test(e.reason)) errores.push(`voz: ${e.code} ${e.reason}`); pagina.close({ code: 1000, reason: e.reason.slice(0, 100) }).catch(() => {}); };
       pagina.onMessage((m) => { leer(m); if (ws.readyState === 1) ws.send(m); else cola.push(m); }); pagina.onClose(() => ws.close());
       return;
@@ -116,8 +116,9 @@ async function partida(b, url, inicio, nombre, lineas) {
     pagina.onMessage((m) => {
       const d = JSON.parse(m), dar = (x, ms) => setTimeout(() => pagina.send(JSON.stringify(x)), ms / K);
       if (d.setup) return dar({ setupComplete: {} }, 450);
-      leer(m); dichos.push(texto);
-      const s = 0.4 + d.clientContent.turns[0].parts[0].text.split(/\s+/).length / 2.7;
+      leer(m);
+      const leido = d.clientContent.turns[0].parts[0].text, dice = leido.startsWith('Leé: ') ? leido : `Digo la frase número ${Math.floor(r() * 1e6)} y sigo adelante.`, s = 0.4 + dice.split(/\s+/).length / 2.7;
+      dar({ serverContent: { outputTranscription: { text: dice } } }, 540);
       dar({ serverContent: { modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(Math.round(s * 24000) * 2).toString('base64') } }] } } }, 550);
       return dar({ serverContent: { turnComplete: true } }, 700);
     });
@@ -126,8 +127,9 @@ async function partida(b, url, inicio, nombre, lineas) {
   await p.goto(url);
   await p.getByRole('button', { name: 'Escuchar la mesa' }).click({ timeout: 15000 });
   const jugar = async (l) => { await vestir(l); await p.evaluate((x) => window.__sala.jugar(x), l); };
-  // La página sabe cuándo sonó; el texto pasó por acá.
-  const ver = async () => { const h = await p.evaluate(() => window.__sala.hechos); h.filter((x) => x.texto === null).forEach((x, i) => { x.texto = dichos[i] ?? '?'; }); return h; };
+  const guardadas = () => p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('rol-ia:campana:')).map(([, v]) => JSON.parse(v)));
+  // El parlante sabe cuándo sonó; qué dijo está en la charla.
+  const ver = async () => { const h = await p.evaluate(() => window.__sala.hechos), suyas = (await guardadas())[0].registro.filter((x) => x.tipo === 'personaje'); h.filter((x) => x.tipo === 'ia').forEach((x, i) => { x.texto ??= suyas[i]?.texto ?? '?'; }); return h; };
   await new Promise((ok) => setTimeout(ok, 1500 / K));
   if (lineas) await jugar(lineas);
   else for (let i = 0; i < Number(op.libre); i++) {
@@ -137,10 +139,10 @@ async function partida(b, url, inicio, nombre, lineas) {
   await new Promise((ok) => setTimeout(ok, 8000 / K));
   const hechos = await ver(), duracion = await p.evaluate(() => window.__sala.ya());
   await p.screenshot({ path: path.join(SALIDA, `${nombre}.png`) });
-  const campanas = await p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('rol-ia:campana:')).map(([, v]) => JSON.parse(v)));
+  const campanas = await guardadas();
   await ctx.close();
   if (audio.length) fs.writeFileSync(path.join(SALIDA, `${nombre}.pcm`), Buffer.concat(audio)); // lo que dijo, para escucharlo
-  return { nombre, hechos, duracion, pedidos, errores, registro: campanas[0]?.registro ?? [] };
+  return { nombre, hechos, duracion, pedidos, vivos, errores, registro: campanas[0]?.registro ?? [] };
 }
 
 /** Le pone a cada línea lo que oiría el celular. */
@@ -151,7 +153,7 @@ async function vestir(lineas) {
   for (const l of lineas) { l.oido = oidos.shift(); if (l.repite) l.oidoRepite = oidos.shift(); }
 }
 
-export function medir({ hechos, duracion, pedidos, errores }) {
+export function medir({ hechos, duracion, pedidos, vivos, errores }) {
   const ia = hechos.filter((h) => h.tipo === 'ia'), mesa = hechos.filter((h) => h.tipo === 'mesa');
   const usadas = new Set();
   // ¿Habló entre que terminó esta línea y que empezó la siguiente?
@@ -168,7 +170,8 @@ export function medir({ hechos, duracion, pedidos, errores }) {
   };
   const veces = {}; for (const x of ia) veces[x.texto] = (veces[x.texto] ?? 0) + 1;
   return { ...m, intervenciones: ia.length, porMinuto: +((ia.length * 60) / duracion).toFixed(1), pisaAOtros: ia.filter((x) => x.encima).length, frasesRepetidas: Object.values(veces).filter((n) => n > 1).length,
-    pedidos: pedidos.length, pedidosPorMinuto: +((pedidos.length * 60) / duracion).toFixed(1), pedidosFallidos: pedidos.filter((x) => x.estado !== 200).length, errores: errores.length };
+    pedidos: pedidos.length, pedidosPorMinuto: +((pedidos.length * 60) / duracion).toFixed(1), pedidosFallidos: pedidos.filter((x) => x.estado !== 200).length,
+    turnosEnVivo: vivos.length, tokensEnVivoPorMinuto: Math.round((vivos.reduce((s, x) => s + (x.tokens ?? 0), 0) * 60) / duracion), errores: errores.length };
 }
 
 export function sumar(lista) {

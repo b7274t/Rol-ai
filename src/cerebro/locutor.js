@@ -1,9 +1,15 @@
-// La voz del personaje: le manda el texto a un modelo de audio en vivo de Gemini y va entregando el sonido a medida que se genera.
+// La voz del personaje: un modelo de audio en vivo de Gemini que va entregando el sonido a medida que lo genera.
+// Vivo piensa y habla de un tirón; Locutor solo lee en voz alta un texto ya escrito.
+import { normalizar } from './comandos.js';
 import { direccion, lectura, vozDe } from './voces.js';
 
 const DIRECCION = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
-const MODELO = 'gemini-4-live'; // sin límite diario en el plan gratuito
+const MODELO = 'gemini-4-live'; // sin límite diario en el plan gratuito; sí 65.000 tokens por minuto
 const FRASES = 12; // cada frase queda en la memoria de la conexión y gasta cupo: cada tanto se empieza otra
+
+const perfilDe = (pj, system, herramientas) => JSON.stringify({ setup: { model: `models/${MODELO}`, systemInstruction: { parts: [{ text: system }] },
+  ...(herramientas && { tools: [{ functionDeclarations: herramientas }], outputAudioTranscription: {} }),
+  generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vozDe(pj).id } } } } } });
 
 export class Locutor {
   /** espera: milisegundos hasta el primer sonido antes de darse por vencido. */
@@ -12,29 +18,31 @@ export class Locutor {
   }
 
   /** Abre la conexión antes de que haga falta, para que la primera frase no espere. */
-  preparar(pj) {
-    const perfil = JSON.stringify({ setup: { model: `models/${MODELO}`, systemInstruction: { parts: [{ text: direccion(pj) }] },
-      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vozDe(pj).id } } } } } });
-    if (this.ws && this.perfil === perfil && this.frases < FRASES) return this.lista;
+  preparar(pj) { return this.conectar(perfilDe(pj, direccion(pj))); }
+
+  conectar(perfil, vence = Infinity) {
+    if (this.ws && this.perfil === perfil && this.frases < FRASES && Date.now() - this.abierta < vence) return this.lista;
     if (this.actual) return this.lista; // está hablando: se cambia en la próxima
     this.cerrar();
     const ws = this.abrir(`${DIRECCION}?key=${this.clave}`);
     ws.binaryType = 'arraybuffer';
-    Object.assign(this, { ws, perfil, frases: 0 });
+    Object.assign(this, { ws, perfil, frases: 0, abierta: Date.now() });
     this.lista = new Promise((ok, mal) => {
       ws.onopen = () => ws.send(perfil);
       ws.onmessage = ({ data }) => {
         const d = JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data));
         if (d.setupComplete) return ok();
         const s = d.serverContent;
+        if (s?.outputTranscription?.text) this.actual?.texto?.(s.outputTranscription.text); // llega apenas antes que su sonido
         for (const p of s?.modelTurn?.parts ?? []) if (p.inlineData) this.actual?.sonido(p.inlineData.data);
-        if (s?.turnComplete) this.actual?.fin();
+        if (d.toolCall) this.actual?.usar?.(d.toolCall.functionCalls);
+        if (s?.turnComplete) this.actual?.completo();
         if (d.goAway) this.frases = FRASES; // Google avisa que la va a cortar
         return undefined;
       };
       ws.onerror = () => {}; // siempre sigue un cierre, que trae el motivo
       ws.onclose = (e) => {
-        const error = new Error(`Se cortó la voz (${e.code ?? ''} ${e.reason ?? ''})`.slice(0, 200));
+        const error = Object.assign(new Error(`Se cortó la voz (${e.code ?? ''} ${e.reason ?? ''})`.slice(0, 200)), { codigo: e.code });
         if (this.ws === ws) { this.ws = null; this.actual?.fin(error); }
         mal(error);
       };
@@ -68,7 +76,7 @@ export class Locutor {
         const fin = (e) => (empezo ? ok() : mal(e ?? new Error('no dijo nada')));
         vigilar(this.espera);
         this.preparar(pj).then(() => {
-          this.actual = { fin, sonido: (d) => { if (!empezo) this.apuntar('voz: primer sonido'); empezo = true; vigilar(5000); alSonido(d); } };
+          this.actual = { fin, completo: fin, sonido: (d) => { if (!empezo) this.apuntar('voz: primer sonido'); empezo = true; vigilar(5000); alSonido(d); } };
           this.frases += 1;
           this.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: lectura(texto) }] }], turnComplete: true } }));
         }).catch(mal);
@@ -79,4 +87,70 @@ export class Locutor {
   callar() { this.turno += 1; this.cerrar(); }
 
   cerrar() { const { ws, actual } = this; this.ws = null; ws?.close(); actual?.fin(); }
+}
+
+export class Vivo extends Locutor {
+  get descansando() { return Date.now() < this.hasta; }
+
+  /** Deja la conexión abierta con el papel ya leído. Cada turno usa una nueva: lo acumulado gasta cupo, y a la larga se traba. */
+  preparar({ pj, system, herramientas }) { return this.conectar(perfilDe(pj, system, herramientas), 60000); }
+
+  /**
+   * Un turno del personaje. Devuelve lo que dice apenas empieza a decirlo, o null si prefiere callarse. Falla si no dijo nada.
+   * usar: recibe las herramientas que pide y lo que ya dijo; devuelve sus respuestas, o null para dejarlo ahí.
+   * Lo que devuelve: `texto` crece mientras habla y avisa en alTexto; sonar(f) le va dando a f el sonido; callar() lo corta; `fin` se cumple al terminar.
+   */
+  async actuar({ escena, usar, ...papel }) {
+    if (this.descansando) throw new Error('El modelo en vivo está descansando.');
+    const inicio = Date.now(), apuntar = (t) => this.apuntar(`en vivo ${t} ${Date.now() - inicio} ms`);
+    try {
+      const r = await new Promise((ok, mal) => {
+        const trozos = []; let reloj, acabar, listo = false, empezo = false, pendiente = false, oir = (x) => trozos.push(x);
+        const dicho = { texto: '', alTexto() {}, fin: new Promise((f) => { acabar = f; }), sonar(f) { trozos.splice(0).forEach(f); oir = f; return dicho.fin; }, callar: () => fin() };
+        const fin = (error) => {
+          clearTimeout(reloj); listo = true;
+          if (this.actual === yo) { this.actual = null; this.cerrar(); }
+          acabar();
+          if (!empezo && (yo.paso || normalizar(dicho.texto) === 'pasar')) ok(null); // a veces lo dice en vez de usarlo
+          else mal(error ?? Object.assign(new Error('no dijo nada'), { muda: true })); // si ya empezó, no cambia nada
+        };
+        const vigilar = (ms = empezo ? 5000 : this.espera) => { clearTimeout(reloj); reloj = setTimeout(() => fin(new Error('tardó demasiado')), ms); };
+        const yo = {
+          fin,
+          texto: (t) => {
+            if (/[{}<>]|\p{L}_\p{L}/u.test(t)) { fin(); return; } // se puso a leer código
+            dicho.texto = (dicho.texto + t.replace(/[*_]+/g, '')).trimStart();
+            dicho.alTexto(dicho.texto);
+          },
+          sonido: (x) => {
+            vigilar(); oir(x);
+            if (empezo || 'pasar'.startsWith(normalizar(dicho.texto))) return; // todavía puede ser que no quiera hablar
+            empezo = true; apuntar('primer sonido'); ok(dicho);
+          },
+          usar: async (llamadas) => {
+            clearTimeout(reloj); pendiente = true;
+            const functionResponses = await usar(llamadas, dicho.texto);
+            if (this.actual !== yo) return;
+            if (!functionResponses) { yo.paso = true; fin(); return; }
+            this.ws.send(JSON.stringify({ toolResponse: { functionResponses } })); vigilar();
+          },
+          completo: () => { if (pendiente) pendiente = false; else fin(); }, // pedir una herramienta también cierra un turno
+        };
+        vigilar();
+        this.preparar(papel).then(() => {
+          if (listo) return; // abrió tarde: queda para el próximo turno
+          this.actual = yo; this.frases = FRASES;
+          this.ws.send(JSON.stringify({ clientContent: { turns: [{ role: 'user', parts: [{ text: escena }] }], turnComplete: true } }));
+        }).catch(fin);
+      });
+      this.fallas = 0;
+      if (!r) apuntar('pasa');
+      return r;
+    } catch (e) {
+      if (!e.muda) this.fallas = (this.fallas ?? 0) + 1;
+      if (e.codigo === 1011 || this.fallas > 1) this.hasta = Date.now() + this.descanso; // 1011: se pasó del cupo por minuto
+      apuntar(`ERROR ${e.message}`);
+      throw e;
+    }
+  }
 }

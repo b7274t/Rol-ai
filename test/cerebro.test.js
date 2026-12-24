@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { turnoDeOtro, detectarComando } from '../src/cerebro/comandos.js';
+import { cantaTirada, turnoDeOtro, detectarComando } from '../src/cerebro/comandos.js';
 import { tirar } from '../src/cerebro/dados.js';
 import { Almacen } from '../src/cerebro/estado.js';
 import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibido } from '../src/cerebro/ficha.js';
@@ -8,7 +8,7 @@ import { urlPdf } from '../src/cerebro/nivel20.js';
 import { Gemini } from '../src/cerebro/gemini.js';
 import { Cerebro } from '../src/cerebro/index.js';
 import { acortar, guion, hablado, inventaTirada, instrucciones } from '../src/cerebro/jugador.js';
-import { Locutor } from '../src/cerebro/locutor.js';
+import { Locutor, Vivo } from '../src/cerebro/locutor.js';
 import { VOCES, vozDe } from '../src/cerebro/voces.js';
 
 const discoFalso = () => { const m = new Map(); return { getAllKeys: async () => [...m.keys()], getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => { m.set(k, v); } }; };
@@ -72,11 +72,11 @@ function geminiFalso(guion) {
   return { pedidos, ia: new Gemini('k', { traer }) };
 }
 
-async function montar(guion, tiempos = {}) {
+async function montar(guion, tiempos = {}, vivo) {
   const disco = discoFalso();
   const { ia, pedidos } = geminiFalso(guion);
   const dichos = [], avisos = [];
-  const c = await new Cerebro({ disco, ia, tiempos: { espera: 60, esperaDirecta: 20, entreEvaluaciones: 0, silencio: 10, reintento: 15, ...tiempos }, emitir: (e, d) => { if (e === 'decir') dichos.push(d); if (e === 'aviso') avisos.push(d); } }).cargar();
+  const c = await new Cerebro({ disco, ia, vivo, tiempos: { espera: 60, esperaDirecta: 20, entreEvaluaciones: 0, silencio: 10, reintento: 15, ...tiempos }, emitir: (e, d) => { if (e === 'decir') dichos.push(d); if (e === 'aviso') avisos.push(d); } }).cargar();
   await c.pedir('crear', { nombre: 'Prueba' });
   await c.pedir('ficha', { cambios: { nombre: 'Kaelen' } });
   await c.pedir('ajustes', { dm: 'Lucas' });
@@ -329,6 +329,8 @@ test('un "te toca" repetido mientras juega su turno no le da otro', async () => 
 test('el turno de otro no gasta pedidos y corta la charla con el personaje', async () => {
   const otros = ['Ana', 'Tormund'], es = (t) => turnoDeOtro(t, ['Kaelen'], otros);
   assert.ok(es('Tormund, vas vos')); assert.ok(es('Bueno, seguimos. Tormund, el guardia te corta el paso, ¿qué hacés?'));
+  for (const t of ['Yo saqué dieciocho', 'Saqué catorce.', 'Yo ocho, un desastre.', 'uh saqué un 3']) assert.ok(cantaTirada(t, ['Kaelen']), t);
+  for (const t of ['Sacaste quince', 'Saqué quince para Kaelen', 'Yo dos veces te lo dije, ¿no?', 'Yo digo que vayamos', 'Saqué ocho de daño al orco']) assert.ok(!cantaTirada(t, ['Kaelen']), t);
   for (const t of ['Tormund te pregunta qué pensás', 'Tormund, ayudá a Kaelen, ¿qué hacés?', 'Tormund abre la puerta', '¿Qué hacen?']) assert.ok(!es(t), t);
 
   const m = await montar({ evaluar: () => ({ para: 'otro', ganas: 9, regla: '', prohibe: [] }), texto: 'Voy.' }, { espera: 10, esperaDirecta: 5, entreEvaluaciones: 5 });
@@ -353,4 +355,49 @@ test('la voz siempre es del género del personaje', () => {
   assert.equal(vozDe({ genero: 'femenino', voz: 'es-419-podcaster-9' }).id, 'es-419-podcaster-9');
   assert.equal(vozDe({ genero: 'femenino', voz: 'es-419-tutor-7' }).genero, 'femenino');
   assert.equal(vozDe({ voz: 'es-419-tutor-7' }).id, 'es-419-tutor-7'); assert.equal(vozDe({}).genero, 'neutro');
+});
+
+test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', async () => {
+  const S = (d) => ({ serverContent: d }), di = (t) => [S({ outputTranscription: { text: t } }), S({ modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] } })], FIN = S({ turnComplete: true });
+  const usa = (name, args = {}) => [{ toolCall: { functionCalls: [{ id: 'f1', name, args }] } }, FIN];
+  let guion, abiertas = 0; const escenas = [], respuestas = [];
+  const abrir = () => {
+    abiertas += 1;
+    const ws = { close() { setTimeout(() => ws.onclose({ code: 1000 })); }, send(t) {
+      const d = JSON.parse(t), dar = (l) => l.forEach((x, i) => setTimeout(() => ws.onmessage({ data: JSON.stringify(x) }), 4 * i));
+      if (d.setup) { assert.ok(!t.includes('HAGO') && !t.includes('{total}') && !t.includes('armar_personaje')); return dar([{ setupComplete: {} }]); }
+      if (d.toolResponse) { respuestas.push(d.toolResponse.functionResponses[0]); return dar(guion.luego); }
+      escenas.push(d.clientContent.turns[0].parts[0].text); return dar(guion.va);
+    } };
+    setTimeout(() => ws.onopen()); return ws;
+  };
+  let eva = { para: 'vos', ganas: 9, regla: '', prohibe: [] };
+  const vivo = new Vivo('k', { abrir, espera: 60, descanso: 200 }), m = await montar({ evaluar: () => eva, texto: 'HAGO: Escribo.' }, {}, vivo);
+  const decir = async (texto, g, espera = 150) => { guion = g; const n = m.dichos.length; await m.c.pedir('oir', { texto, quien: 'Lucas' }); await dormir(espera); return m.dichos.slice(n); }, ultimo = () => m.est.registro.findLast((r) => r.tipo === 'personaje').texto;
+
+  await m.c.pedir('hablando'); await dormir(20); assert.equal(abiertas, 1, 'se conecta mientras todavía hablan');
+  const [d] = await decir('Kaelen, tirame percepción', { va: usa('tirar_dado', { expresion: '1d4+4', motivo: 'Percepción' }), luego: [...di('*Saqué* cinco'), ...di(' en percepción.'), FIN] });
+  assert.equal(abiertas, 1); assert.match(respuestas[0].response.result, /= [5-8]$/); assert.equal(respuestas[0].id, 'f1');
+  const sono = []; await d.sonar((x) => sono.push(x)); assert.equal(sono.length, 2); assert.equal(ultimo(), 'Saqué cinco en percepción.', 'el texto se completa mientras habla');
+  assert.match(escenas[0], /tirame percepción/); assert.equal(m.pedidos.length, 0, 'sin gastar los otros modelos');
+
+  assert.deepEqual(await decir('Kaelen, qué frío', { va: [...di('Pa'), ...di('sar.'), FIN] }), [], 'si dice pasar en voz alta, no se oye');
+  assert.deepEqual(await decir('¿trajeron la pizza?', { va: usa('pasar') }), []);
+  eva = { para: 'afuera', ganas: 0, regla: '', prohibe: [] };
+  assert.deepEqual(await decir('¿y las empanadas?', { va: [...di('Dejen de comer.'), FIN] }), [], 'si la evaluación dice que no es para él, lo que pensó no suena');
+  await decir('Kaelen, seguí', { va: [...di('Abro la puerta.'), ...di(' tirar_dado{'), ...di('expresion'), FIN] }); assert.equal(ultimo(), 'Abro la puerta.', 'se corta si se pone a leer código');
+
+  await decir('Kaelen, prendé algo', { va: [...di('Prendo la antorcha.'), ...usa('recordar', { hecho: 'x' })], luego: [...di('Prendo la antorcha.'), FIN] }); assert.equal(ultimo(), 'Prendo la antorcha.', 'si ya lo contó, no lo repite');
+  await decir('Kaelen, tapate', { va: [...di('Me cubro con'), ...usa('recordar', { hecho: 'y' })], luego: [...di(' la capa.'), FIN] }); assert.equal(ultimo(), 'Me cubro con la capa.', 'pero no corta una frase por la mitad');
+  const van = escenas.length;
+  assert.deepEqual(await decir('Kaelen, qué ves', { va: usa('tirar_dado', { expresion: '1d2+6', motivo: 'Arcanos' }), luego: [FIN] }, 250), ['Escribo.'], 'si no dice nada, prueba otra vez y contesta por escrito'); assert.equal(escenas.length, van + 2);
+  const { cuerpo } = m.pedidos.at(-1); assert.match(cuerpo.contents[0].parts[0].text, /Ya usaste herramientas.*\n.*= [78]/); assert.equal(cuerpo.tools, undefined, 'sin repetir la tirada');
+  const antes = escenas.length;
+  assert.deepEqual(await decir('Kaelen, abrí', { va: [] }, 250), ['Escribo.']); await decir('Kaelen, dale', { va: [] }, 110); await decir('Kaelen, ya', { va: [] }, 60);
+  assert.equal(escenas.length, antes + 2, 'tras dos demoras seguidas descansa un rato'); assert.deepEqual(m.avisos, []);
+  await dormir(200); assert.equal((await decir('Kaelen, vamos', { va: [...di('Voy.'), FIN] }))[0].texto, 'Voy.', 'y después vuelve');
+  await decir('Kaelen, subiste de nivel', { va: [] }); assert.equal(escenas.length, antes + 3, 'la ficha la cambian los otros modelos');
+  guion = { va: [...di('Aprovecho y abro.'), FIN] }; m.c.mesa.silencio = 40; const n = m.dichos.length, h = m.c.mesa.hablar('hueco'); await dormir(5); await m.c.pedir('hablando'); await h;
+  assert.equal(m.dichos.length, n, 'si alguien habla mientras llena un silencio, le da lugar');
+  m.c.cerrar();
 });

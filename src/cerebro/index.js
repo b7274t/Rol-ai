@@ -14,9 +14,10 @@ const corto = (v, n) => String(v ?? '').trim().slice(0, n);
 const listaCorta = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => corto(x, 300)).filter(Boolean))].slice(0, 100) : []);
 
 export class Cerebro {
-  constructor({ disco, ia, emitir, tiempos, traer }) {
+  /** vivo: el modelo que piensa y habla a la vez. Sin él, contesta ia por escrito. */
+  constructor({ disco, ia, vivo, emitir, tiempos, traer }) {
     this.almacen = new Almacen(disco);
-    this.jugador = new Jugador(ia);
+    this.jugador = new Jugador(ia, vivo);
     Object.assign(this, { emitir, tiempos, traer, mesa: null });
   }
   async cargar() { await this.almacen.cargar(); this.conLibros(); return this; }
@@ -59,7 +60,7 @@ export class Cerebro {
     }
     throw new Error(`Pedido desconocido: libro ${d.accion}`);
   }
-  cerrar() { this.mesa?.cancelar(); this.mesa = null; }
+  cerrar() { this.mesa?.cancelar(); this.mesa = null; this.jugador.vivo?.cerrar(); }
 
   abrir(id) {
     const campana = this.almacen.obtener(id);

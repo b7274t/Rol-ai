@@ -56,6 +56,11 @@ export function turnoDeOtro(texto, nombres, otros) {
   return i >= 0 && TURNO.test(p.join(' ')) && !/^(te|le|les|me|se|dice|pregunta|mira)$/.test(p[i + 1]) && !nombraAlPersonaje(texto, nombres);
 }
 
+export const NUMEROS = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidos', 'veintitres', 'veinticuatro', 'veinticinco', 'veintiseis', 'veintisiete', 'veintiocho', 'veintinueve', 'treinta'];
+const CANTA = new RegExp(`^(ah |uh |bueno |che |y )?(yo )?((saque|me salio|me dio)( un)? |(?<=yo ))(\\d+|${NUMEROS.join('|')})\\b(?! (de dano|metros|pies))`);
+/** "Yo saqué dieciocho": otro canta su tirada. */
+export const cantaTirada = (texto, nombres) => CANTA.test(normalizar(texto)) && !texto.includes('?') && !nombraAlPersonaje(texto, nombres);
+
 /** Devuelve 'pausa' | 'seguir' | 'turno' | 'mencion' | 'quizas' (algo que suena como su nombre) | null */
 export function detectarComando(texto, nombres) {
   if (!nombraAlPersonaje(texto, nombres)) return normalizar(texto).split(' ').some((p) => nombres.some((n) => suena(p, normalizar(n)))) ? 'quizas' : null;

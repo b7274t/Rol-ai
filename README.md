@@ -30,7 +30,7 @@ No hace falta decir una frase exacta: contesta si le hablan aunque el micrófono
 
 Cuando le preguntan qué hace, describe su acción; cuando le hablan, contesta como el personaje. En la charla, lo que dice va entre comillas y lo que hace, más apagado.
 
-En la mesa usa los modelos livianos de Gemini, que contestan en un segundo y dan 500 pedidos gratis por día cada uno: entre los dos alcanzan para unas dos horas de juego sin pausas, y se renuevan a la medianoche de California. Los grandes dan 20 pedidos por día cada uno: quedan de respaldo y para crear personajes y leer libros.
+En la mesa, el personaje piensa y habla con Gemini 4 Live, que empieza a contestar en medio segundo y en el plan gratuito no tiene un tope de pedidos por día publicado (sí de 65.000 tokens por minuto). Los modelos livianos, que dan 500 pedidos gratis por día cada uno, solo deciden si le toca hablar cuando no está claro, y contestan ellos si el modelo en vivo falla. Si se acaban, el personaje sigue jugando: contesta cuando le hablan, aunque se mete menos por su cuenta. Los grandes dan 20 pedidos por día cada uno: quedan de respaldo y para crear personajes y leer libros. Los cupos se renuevan a la medianoche de California, y Google puede cambiarlos.
 
 Una regla se aplica directamente si en "Habla" está marcado el DM. Si no, pide confirmación en Campaña.
 
@@ -38,7 +38,7 @@ Una regla se aplica directamente si en "Habla" está marcado el DM. Si no, pide 
 
 Al crear el personaje, la IA le inventa una historia propia y le elige una voz según su género, edad y carácter. A los que ya tenías se las da la primera vez que abrís la campaña. En **Ficha, Editar, Identidad** se cambian: hay 18 voces argentinas (femeninas, masculinas y neutras), se escuchan al tocarlas, y en "Cómo la actúa" escribís el tono, por ejemplo "ronca y lenta".
 
-La voz la genera Gemini en el momento y empieza a sonar mientras llega. Si no hay señal o Google no contesta, esa frase la dice la voz del celular, que suena más robótica.
+La voz es la del mismo modelo que piensa la respuesta, y empieza a sonar mientras la va armando. Si no hay señal o Google no contesta, esa frase la dice la voz del celular, que suena más robótica.
 
 ## El creador de personajes
 

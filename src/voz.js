@@ -108,9 +108,10 @@ export function useVoz({ activo, nombres, pj, locutor, alFrase, alParcial, alAvi
     Speech.speak(texto.replace(/"/g, ''), { language: 'es-AR', pitch: vozDe(pj).tono, onBoundary: () => { nivel.current = 1; }, onDone: fin, onStopped: fin, onError: fin });
   }), []);
 
-  const hablar = useCallback((texto, pj = r.p.pj) => {
+  /** dicho: un texto para leer, o lo que el personaje ya está diciendo en vivo. */
+  const hablar = useCallback((dicho, pj = r.p.pj) => {
     if (r.ultimoParcial && r.enCola === 0) entregar(r.ultimoParcial); // lo que alguien venía diciendo no se pierde
-    r.enCola += 1;
+    r.enCola += 1; r.dicho = dicho;
     r.ultimoParcial = '';
     setHablando(true);
     if (r.encendido) Oido.abort();
@@ -120,22 +121,24 @@ export function useVoz({ activo, nombres, pj, locutor, alFrase, alParcial, alAvi
       let suena = false;
       try {
         if (!Parlante || !r.p.locutor) throw new Error('sin voz de Gemini');
-        await r.p.locutor.decir(pj, texto, (pcm) => {
+        const sonar = (pcm) => {
           if (turno !== r.turno) return;
           if (!suena) { suena = true; Parlante.empezar(); }
           Parlante.agregar(pcm);
-        });
+        };
+        await (dicho.sonar ? dicho.sonar(sonar) : r.p.locutor.decir(pj, dicho, sonar));
         if (suena && turno === r.turno) await Parlante.terminar();
       } catch (e) {
         console.warn('voz del celular:', e.message);
-        if (!suena && turno === r.turno) await robot(texto, pj);
+        await dicho.fin; // en vivo, el texto se completa mientras habla
+        if (!suena && turno === r.turno) await robot(dicho.texto ?? dicho, pj);
       }
     }).finally(() => { if (turno === r.turno) terminar(); });
   }, [r, entregar, terminar, robot]);
 
   const callar = useCallback(() => {
     r.turno += 1; r.enCola = 0;
-    r.p.locutor?.callar(); Parlante?.parar(); Speech.stop();
+    r.dicho?.callar?.(); r.p.locutor?.callar(); Parlante?.parar(); Speech.stop();
     setHablando(false); reintentar();
   }, [r, reintentar]);
 
