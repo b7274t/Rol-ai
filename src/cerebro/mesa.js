@@ -120,7 +120,11 @@ export class Mesa {
     this.emitir('estado', 'pensando');
     const texto = await this.jugador.actuar(this.c, {
       directo,
-      alUsar: (_, salida) => { this.anotar('Sistema', salida, 'sistema'); this.publicar(); },
+      alUsar: (herramienta, salida) => {
+        // Lo que lee en los libros es para ella; del creador alcanza con cómo quedó.
+        if (herramienta !== 'consultar') this.anotar('Sistema', herramienta === 'armar_personaje' ? salida.split('\n').at(-1) : salida, 'sistema');
+        this.publicar();
+      },
     });
     if (!texto || this.c.pausado) return;
     // Si habla por iniciativa propia, espera un hueco en la conversación (hasta 6 segundos).

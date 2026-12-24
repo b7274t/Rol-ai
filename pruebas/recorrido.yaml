@@ -16,6 +16,28 @@ appId: com.damico.rolia
 - tapOn: "Crear campaña"
 - extendedWaitUntil: { visible: "Te toca", timeout: 20000 }
 - tapOn: "Ficha"
+- takeScreenshot: 03b-ficha
+- tapOn: "Crear personaje"
+- extendedWaitUntil: { visible: "Personaje listo.*", timeout: 60000 }
+- takeScreenshot: 03c-hoja
+- tapOn: "Iniciativa.*"
+- extendedWaitUntil: { visible: "Iniciativa: 1d20.*", timeout: 10000 }
+- tapOn: "Editar"
+- tapOn: "Clase"
+- tapOn: "Subclase de mago"
+- extendedWaitUntil: { visible: "Escuela de Evocación", timeout: 10000 }
+- takeScreenshot: 03d-elegir
+- tapOn: "Cerrar"
+- tapOn: "Reglas"
+- tapOn: "Buscar en las reglas"
+- inputText: "bola de fuego"
+- extendedWaitUntil: { visible: "Conjuro, Nivel 3.*", timeout: 10000 }
+- takeScreenshot: 03e-reglas
+- hideKeyboard
+- tapOn: "Libros"
+- extendedWaitUntil: { visible: "Elegir PDF del libro", timeout: 10000 }
+- takeScreenshot: 03f-libros
+- tapOn: "Nivel20"
 - tapOn: "Enlace de Nivel20"
 - inputText: "https://nivel20.com/games/dnd-5/characters/1050659-gimli"
 - takeScreenshot: 04-enlace
@@ -23,13 +45,12 @@ appId: com.damico.rolia
 - tapOn: "Traer ficha"
 - extendedWaitUntil: { visible: "Ficha guardada.*|Nivel20 no.*|.*error.*", timeout: 60000 }
 - takeScreenshot: 05-nivel20
-- assertVisible: "Abrir su ficha en Nivel20"
-- tapOn: "En Nivel20"
+- tapOn: "Ver en Nivel20"
 - extendedWaitUntil: { visible: "Abrir en el navegador", timeout: 10000 }
 - extendedWaitUntil: { visible: "(?i).*gimli.*", timeout: 45000 }
 - extendedWaitUntil: { visible: "nada con este texto", timeout: 12000, optional: true }
 - takeScreenshot: 05c-web
-- tapOn: "En la app"
+- tapOn: "Hoja"
 - tapOn: "Mesa"
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: 05b-orbe

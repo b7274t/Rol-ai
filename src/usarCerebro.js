@@ -11,6 +11,7 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
   const [conClave, setConClave] = useState(false);
   const [campana, setCampana] = useState(null);
   const [estado, setEstado] = useState('escuchando');
+  const [biblioteca, setBiblioteca] = useState({ cat: null, libros: [] });
   const cerebro = useRef(null);
   const avisos = useRef({});
   avisos.current = { alDecir, alCallar, alAviso };
@@ -21,6 +22,7 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
       emitir: (e, d) => {
         if (e === 'campana') setCampana(d);
         else if (e === 'estado') setEstado(d);
+        else if (e === 'catalogo') setBiblioteca(d);
         else if (e === 'decir') avisos.current.alDecir(d);
         else if (e === 'callar') avisos.current.alCallar();
         else if (e === 'aviso') avisos.current.alAviso(d);
@@ -64,5 +66,5 @@ export function useCerebro({ alDecir, alCallar, alAviso }) {
 
   const diagnostico = () => cerebro.current?.jugador.ia.diario.join('\n') ?? '';
 
-  return { diagnostico, listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
+  return { ...biblioteca, diagnostico, listo, conClave, campana, estado, pedir, guardarClave, elegir, salir, olvidarClave };
 }

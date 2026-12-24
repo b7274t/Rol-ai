@@ -16,7 +16,7 @@ El APK va firmado con la clave de pruebas de Expo: sirve para uso personal, no p
 
 1. Tocá "Conseguir mi clave", creá una clave en Google AI Studio (sin tarjeta) y pegala. No actives la facturación en ese proyecto: así nunca puede cobrarte.
 2. **Campaña:** cargá lo prohibido, las reglas, el DM y los jugadores.
-3. **Ficha:** traé el personaje de Nivel20, o tocá "Crear en Nivel20" y la IA lo arma ahí con tu cuenta mientras la mirás.
+3. **Ficha:** pedile a la IA que cree su personaje, hacelo vos paso a paso, o traé uno de Nivel20.
 4. **Mesa:** tocá "Escuchar la mesa".
 
 | Decís | Qué hace |
@@ -28,21 +28,34 @@ El APK va firmado con la clave de pruebas de Expo: sirve para uso personal, no p
 
 Una regla se aplica directamente si en "Habla" está marcado el DM. Si no, pide confirmación en Campaña.
 
+## El creador de personajes
+
+Está en la pestaña Ficha y es compatible con quinta edición (reglas de 2014). La persona y la IA editan el mismo personaje, y la app calcula los números.
+
+- **Hoja:** para jugar. Tocá un número y tira el dado; lleva vida, espacios, usos, descansos, estados y equipo.
+- **Editar:** raza, clase o varias clases, niveles del 1 al 20, características, trasfondo, equipo y conjuros. Marca lo que falta decidir y no deja elegir lo prohibido en la campaña.
+- **Reglas:** buscador de conjuros, objetos, clases y reglas.
+- **Libros:** suma razas, clases, subclases, trasfondos, dotes, conjuros y objetos de un PDF tuyo (hasta 50 MB y 1000 páginas) o de un texto que pegues. Lo lee Gemini por partes: revisá lo que trajo antes de jugar.
+
+Trae solo el contenido de las reglas libres (SRD 5.1): 9 razas, 12 clases con una subclase cada una, 319 conjuros, 458 objetos, un trasfondo más el personalizado y una dote. Lo demás de los manuales tiene derechos de autor: se suma cargando tus libros. No trae monstruos.
+
+Esta obra incluye materiales extraídos del Documento de referencia del sistema 5.1 (“SRD 5.1”) de Wizards of the Coast LLC, que está disponible en https://dnd.wizards.com/es/resources/systems-reference-document. El SRD 5.1 tiene la licencia Creative Commons Atribución/Reconocimiento 4.0 Licencia Pública Internacional, que está disponible en https://creativecommons.org/licenses/by/4.0/legalcode.es.
+
 ## Límites
 
 - Necesita internet. Si se agota el cupo gratuito de un modelo, pasa a otro; si se agotan todos, avisa.
 - El texto de la mesa va a Gemini, y en el plan gratuito Google puede usarlo para mejorar sus productos. El audio lo transcribe el servicio de voz de Google. Avisale a la mesa.
 - No distingue las voces solo: marcá quién habla, o dejá "Cualquiera".
 - La escucha continua necesita Android 13 o más nuevo, con la app abierta y la pantalla prendida.
-- En Nivel20 la IA solo crea su personaje o hace el cambio que le pidas, y después copia la ficha a la app. Lo que pasa durante la partida (vida, espacios, objetos) queda en la app.
-- La contraseña de Nivel20 la escribís vos en su página: la IA no la ve. Tampoco puede borrar personajes ni pagar.
-- El [aviso legal de Nivel20](https://nivel20.com/legal) prohíbe los programas automáticos sin autorización previa: podrían suspender o bloquear la cuenta que uses.
-- Las campañas se guardan en el celular: si desinstalás la app, se borran.
+- De Nivel20 solo se lee: la app no cambia nada en tu cuenta. Una ficha importada se muestra tal cual, hasta que la pases al creador.
+- Las campañas y los libros se guardan en el celular: si desinstalás la app, se borran.
 
 ## Dónde tocar
 
 - Comandos de voz: `src/cerebro/comandos.js`
 - Forma de jugar e iniciativa: `src/cerebro/jugador.js`
-- Manejo de la página de Nivel20: `src/cerebro/piloto.js` (decide) y `src/cerebro/pagina.js` (lee y toca)
+- Cálculo del personaje: `src/cerebro/hoja.js`; lo que hace cada rasgo en números: `src/cerebro/mecanicas.js`
+- Textos de las reglas: `src/datos`, generados del PDF oficial con `herramientas/reglas.py`
+- Lectura de libros: `src/cerebro/libros.js`
 - Modelos de IA: `src/cerebro/gemini.js`
 - Pruebas: `npm test`

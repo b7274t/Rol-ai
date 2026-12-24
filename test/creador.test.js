@@ -165,6 +165,24 @@ test('la IA arma el personaje en el creador y después lo sube de nivel', async 
   await assert.rejects(m.c.pedir('ficha', { cambios: { ca: 30 } }), /creador/);
 });
 
+test('en la partida: consulta sin llenar la charla, y lo importado empieza limpio', async () => {
+  const m = await conGuion([]);
+  await m.c.pedir('ajustes', { prohibidos: ['Espada corta'] });
+  await m.c.pedir('hoja', { nueva: true, cambios: { nombre: 'Tor', raza: 'Mediano', clases: [{ clase: 'Guerrero', nivel: 1 }], objetos: [{ nombre: 'Espadón', cantidad: 1 }, { nombre: 'Flechas (20)', cantidad: 1 }] } });
+  assert.match(m.est.personaje.ataques.map((a) => a.nombre).join(), /Espadón/);
+  assert.match(calcular(m.est, cat).ataques[0].nota, /desventaja/, 'un mediano con un arma pesada');
+  let n = 0, nombres;
+  const pasos = [['consultar', { texto: 'agarrado' }], ['cambiar_objeto', { nombre: 'Flechas', cantidad: -3 }], ['cambiar_objeto', { nombre: 'po', cantidad: 12 }]];
+  m.c.jugador.ia.generar = async ({ herramientas }) => { nombres = herramientas.map((h) => h.name); const p = pasos[n++]; return { modelo: 'x', contenido: {}, texto: p ? '' : 'Listo.', llamadas: p ? [{ name: p[0], args: p[1] }] : [] }; };
+  await m.c.mesa.hablar(true);
+  assert.ok(nombres.includes('armar_personaje') && !nombres.includes('editar_ficha'));
+  assert.deepEqual(m.est.registro.map((r) => r.texto), ['Flechas: -3. Quedan 17. CA 11.', 'Condiciones: ninguna. Monedas: 12 po.', 'Listo.']);
+
+  m.c.jugador.ia.generar = async () => ({ modelo: 'x', contenido: {}, texto: '', llamadas: [{ name: 'editar_ficha', args: { nombre: 'Raist', clase: 'Mago' } }] });
+  await m.c.pedir('nivel20', { pdf: 'JVBERg==' });
+  assert.equal(m.est.hoja, null); assert.deepEqual([m.est.personaje.nombre, m.est.personaje.especie, m.est.personaje.equipo.length], ['Raist', '', 0]);
+});
+
 test('la persona edita lo mismo que la IA', async () => {
   const m = await conGuion([]);
   await m.c.pedir('hoja', { nueva: true, cambios: { nombre: 'Tor', raza: 'Enano', clases: [{ clase: 'Guerrero', nivel: 1 }] } });
@@ -176,5 +194,11 @@ test('la persona edita lo mismo que la IA', async () => {
   assert.equal(m.est.personaje.recursos.find((r) => r.nombre === 'Acción Súbita').usados, 1);
   assert.match(await m.c.pedir('tirar', { expresion: '1d20+5', motivo: 'Atletismo' }), /^Atletismo: .* = \d+/);
   await assert.rejects(m.c.pedir('hoja', { equipoInicial: true }), /Falta elegir/);
+  await m.c.pedir('hoja', { cambios: { monedas: { po: 20, pp: 5 }, objetos: [{ nombre: 'Espada larga', cantidad: 1, comprar: true }] } });
+  assert.deepEqual([m.est.personaje.monedas.po, m.est.personaje.monedas.pp], [5, 5]);
+  await m.c.pedir('hoja', { cambios: { objetos: [{ nombre: 'Antorcha', cantidad: 10, comprar: true }] } }); // 10 pc: cambia plata
+  assert.deepEqual([m.est.personaje.monedas.po, m.est.personaje.monedas.pp, m.est.personaje.monedas.pc], [5, 4, 0]);
+  await assert.rejects(m.c.pedir('hoja', { cambios: { objetos: [{ nombre: 'Armadura de placas', cantidad: 1, comprar: true }] } }), /No alcanza/);
+  assert.equal(m.est.personaje.equipo.length, 2);
   assert.match(pendientes(calcular(m.est, cat), m.est), /guerrero:equipo:1/);
 });

@@ -56,7 +56,7 @@ function Principal() {
   else if (!con.conClave) pantalla = <PonerClave alGuardar={con.guardarClave} alAviso={setAviso} />;
   else if (!c) pantalla = <Campanas con={con} alAviso={setAviso} />;
   else if (pestana === 'Mesa') pantalla = <Mesa {...{ c, estado: con.estado, voz: voz.current, escuchando, setEscuchando, quien, setQuien, mandar, verCharla, setVerCharla }} enviar={(texto) => mandar('oir', { texto, quien })} />;
-  else if (pestana === 'Ficha') pantalla = <Ficha {...{ c, pedir: con.pedir, mandar, tono, setTono }} alAviso={setAviso} />;
+  else if (pestana === 'Ficha') pantalla = <Ficha {...{ c, cat: con.cat, libros: con.libros, pedir: con.pedir, mandar, tono, setTono }} alAviso={setAviso} />;
   else pantalla = <Campana c={c} mandar={mandar} alSalir={salir} diagnostico={con.diagnostico} />;
 
   return (

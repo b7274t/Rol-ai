@@ -11,7 +11,7 @@ const IDIOMA = { clave: 'idioma', titulo: 'Idioma', n: 1, de: 'idiomas', como: '
 export const RAZAS = {
   elfo: { velocidad: 30, da: { car: { des: 2 }, idiomas: ['Común', 'Elfo'], habilidades: ['percepcion'], sentidos: V } },
   'alto-elfo': { conCar: 'int', da: { car: { int: 1 }, armas: ['espada-corta', 'espada-larga', 'arco-corto', 'arco-largo'] },
-    elige: [{ clave: 'truco', titulo: 'Truco de mago', n: 1, de: 'trucos:mago', como: 'conjuro' }, IDIOMA] },
+    elige: [{ clave: 'truco', titulo: 'Truco de alto elfo', n: 1, de: 'trucos:mago', como: 'conjuro' }, IDIOMA] },
   enano: { velocidad: 25, firme: true, da: { car: { con: 2 }, idiomas: ['Común', 'Enano'], armas: ['hacha-de-guerra', 'hacha-de-mano', 'martillo-de-guerra', 'martillo-ligero'], resistencias: ['veneno'], sentidos: V },
     elige: [{ clave: 'herramientas', titulo: 'Herramientas de artesano', n: 1, de: ['herramientas-de-albanil', 'herramientas-de-herrero', 'suministros-de-cervecero'], como: 'herramienta' }] },
   'enano-de-las-colinas': { da: { car: { sab: 1 }, vidaNivel: 1 } },

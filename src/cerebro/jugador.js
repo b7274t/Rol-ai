@@ -2,7 +2,7 @@
 import { tirar } from './dados.js';
 import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, cambiarEstado, usarRecurso, descansar } from './ficha.js';
 import { catalogo, consultar } from './catalogo.js';
-import { aplicar, editarHoja, hojaNueva, moverObjeto, pendientes, recibirEquipo, MONEDAS } from './hoja.js';
+import { aplicar, editarHoja, hojaNueva, moverObjeto, objetoDe, pendientes, recibirEquipo, MONEDAS } from './hoja.js';
 import { fichaVacia } from './estado.js';
 
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
@@ -39,7 +39,7 @@ const ARMAR = {
     trasfondo: T, trasfondo_propio: { ...obj({ nombre: T, texto: T }), description: 'Solo si el trasfondo es Personalizado' },
     caracteristicas: { ...obj({ metodo: { type: 'string', enum: ['estandar', 'puntos', 'tirada', 'libre'] }, fue: N, des: N, con: N, int: N, sab: N, car: N }, []), description: 'Valores antes de sumar la raza. estandar: repartir 15, 14, 13, 12, 10, 8. puntos: 27 puntos, de 8 a 15. tirada: la app tira los dados y te dice qué repartir. libre: solo si la mesa lo permite.' },
     elecciones: LISTA(obj({ clave: { type: 'string', description: 'Tal como figura en lo que falta decidir' }, valores: LISTA(T) }), 'Reemplaza lo elegido antes en esa clave'),
-    objetos: LISTA(obj({ nombre: T, cantidad: { type: 'integer', description: 'Cuántos sumar, o negativo para restar' }, equipado: { type: 'boolean' } }, ['nombre']), 'Un arma o armadura +1 se escribe "Espada larga +1"'),
+    objetos: LISTA(obj({ nombre: T, cantidad: { type: 'integer', description: 'Cuántos sumar, o negativo para restar' }, equipado: { type: 'boolean' }, comprar: { type: 'boolean', description: 'Descuenta su precio de tus monedas' } }, ['nombre']), 'Un arma o armadura +1 se escribe "Espada larga +1"'),
     monedas: { ...obj({ ppt: N, po: N, pe: N, pp: N, pc: N }, []), description: 'Cuántas quedan' },
     extras: LISTA(obj({ nombre: T, texto: T, ca: N, vida: N, velocidad: N, iniciativa: N, salv: N, fue: N, des: N, con: N, int: N, sab: N, car: N, bono: N, danio: T, quitar: { type: 'boolean' } }, ['nombre']), 'Beneficios que otorgó el DM fuera de las reglas, con lo que suman. Con danio agrega un ataque.'),
   }, []),
@@ -149,7 +149,8 @@ export class Jugador {
     if (moneda) return cambiarEstado(c, { monedas: { [moneda]: d.cantidad } });
     moverObjeto(c, this.cat, d);
     const f = aplicar(c, this.cat);
-    return `Equipo: ${c.personaje.equipo.map((x) => `${x.nombre}${x.cantidad > 1 ? ` ×${x.cantidad}` : ''}${x.equipado ? ' (puesto)' : ''}`).join(', ')}. CA ${f.ca}.${f.avisos.length ? ` ${f.avisos.join(' ')}` : ''}`;
+    const n = c.personaje.equipo.filter((x) => objetoDe(this.cat, x.nombre)?.id === objetoDe(this.cat, d.nombre)?.id && (objetoDe(this.cat, d.nombre) || x.nombre === d.nombre)).reduce((s, x) => s + x.cantidad, 0);
+    return `${d.nombre}: ${d.cantidad > 0 ? '+' : ''}${d.cantidad}. Quedan ${n}. CA ${f.ca}.${f.avisos.length ? ` ${f.avisos.join(' ')}` : ''}`;
   }
 
   /** Aplica lo que pidió la IA en el creador y le cuenta qué falta. Lo válido queda aunque otra parte falle. */
@@ -261,12 +262,14 @@ Trasfondos: ${this.cat.trasfondos.map((x) => x.nombre).join(', ')}.`,
 
   /** Importa una ficha de un PDF de Nivel20 (base64), o cambia una importada. */
   async trabajarFicha(c, instruccion, pdf) {
-    const partes = [];
+    const partes = [], hoja = c.hoja, antes = c.personaje;
     if (pdf) partes.push({ inlineData: { mimeType: 'application/pdf', data: pdf } });
     partes.push({ text: `Ficha actual: ${JSON.stringify(c.personaje)}\n\nPedido: ${instruccion}` });
     let guardo = false;
-    const hoja = c.hoja;
-    c.hoja = null; // una ficha importada no sale del creador
+    if (hoja) { // la importada empieza limpia: lo que calculó el creador no le corresponde
+      c.hoja = null;
+      c.personaje = { ...fichaVacia(), apodos: antes.apodos, personalidad: antes.personalidad };
+    }
     const texto = await this.bucle(c, {
       system: `Administrás la ficha de un personaje de D&D 5e para la campaña "${c.nombre}". Hacé el pedido con editar_ficha, con números correctos según el manual (modificadores, competencia, vida, espacios de conjuro). Si te dan un PDF, copiá sus datos tal cual, sin inventar lo que falta.
 Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.
@@ -274,7 +277,7 @@ Reglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.
 Hacé todos los cambios en una sola llamada.`,
       partes, herramientas: [EDITAR], forzar: true, largo: 32000, alUsar: () => { guardo = true; },
       terminado: () => guardo, // con la ficha guardada no hace falta otra vuelta, que volvería a mandar el PDF entero
-    }).finally(() => { if (!guardo) c.hoja = hoja; else if (hoja) Object.assign(c.personaje, { recursos: [], dados: [] }); });
+    }).finally(() => { if (!guardo) [c.hoja, c.personaje] = [hoja, antes]; });
     if (!guardo) throw new Error(texto || 'No se pudo actualizar la ficha.');
     const p = c.personaje;
     return `Ficha guardada: ${[p.nombre, p.clase, `nivel ${p.nivel}`].filter(Boolean).join(', ')}.`;

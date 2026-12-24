@@ -309,11 +309,11 @@ export function calcular(c, cat) {
     const sabe = armas.has(o.id) || (/sencillas/.test(o.grupo) ? armas.has('sencillas') : armas.has('marciales'));
     const bono = m[k] + (sabe ? comp : 0) + o.bono + (distancia ? suma('ataqueDistancia') : 0);
     const [dado, ...tipo] = o.danio.split(' ');
-    const mas = m[k] + o.bono + (!distancia && !/dos manos/i.test(p) ? suma('danioUnaMano') : 0);
+    const dos = m[k] + o.bono, mas = dos + (!distancia && !/dos manos/i.test(p) ? suma('danioUnaMano') : 0);
     const d = deMonje && Number(dado.split('d')[1]) < Number(marcial.split('d')[1]) ? marcial : dado;
-    const con = (x) => `${x}${mas ? conSigno(mas) : ''}`;
+    const con = (x, n) => `${x}${n ? conSigno(n) : ''}`;
     const v = p.match(/versátil \((.+?)\)/i)?.[1];
-    ataques.push({ nombre, bono, danio: `${con(d)}${v ? ` (${con(v)} a dos manos)` : ''} ${tipo.join(' ')}`, nota: [p, !sabe && 'sin competencia'].filter(Boolean).join('. ') });
+    ataques.push({ nombre, bono, danio: `${con(d, mas)}${v ? ` (${con(v, dos)} a dos manos)` : ''} ${tipo.join(' ')}`, nota: [p, !sabe && 'sin competencia', raza?.chico && /pesad/i.test(p) && 'demasiado pesada: ataca con desventaja'].filter(Boolean).join('. ') });
   }
   const puno = libre ? Math.max(m.fue, m.des) : m.fue;
   ataques.push({ nombre: 'Golpe desarmado', bono: puno + comp, danio: `${libre ? `${marcial}${puno ? conSigno(puno) : ''}` : Math.max(1, 1 + puno)} contundente` });
@@ -329,6 +329,7 @@ export function calcular(c, cat) {
   const avisos = [];
   if (armadura && !raza) avisos.push('Falta elegir la raza.');
   if (armadura && !armaduras.has({ 'Armaduras ligeras': 'ligeras', 'Armaduras medias': 'medias', 'Armaduras pesadas': 'pesadas' }[armadura.grupo]) && armadura.id !== 'malla-elfica') avisos.push(`No es competente con ${armadura.nombre.toLowerCase()}: desventaja en Fuerza y Destreza, y no puede lanzar conjuros.`);
+  if (armadura?.sigilo) avisos.push('La armadura da desventaja en Sigilo.');
   if (puesto.filter((o) => o.sintoniza).length > 3) avisos.push('Solo se puede estar sintonizado con tres objetos mágicos a la vez.');
   if (escudo && !armaduras.has('escudos')) avisos.push('No es competente con escudos.');
   if (hoja.clases.length > 1) for (const { id } of hoja.clases) { const x = cat.de.clases.get(id); if (x?.multi && !x.multi.req.every((g) => g.some((k) => car[k] >= 13))) avisos.push(`Multiclase: ${x.nombre} pide ${x.multi.req.map((g) => g.map((k) => `${CAR[k]} 13`).join(' o ')).join(' y ')}.`); }
@@ -496,16 +497,33 @@ export function editarHoja(c, cat, d) {
     quedan = siguen;
   }
 
-  for (const x of d.objetos ?? []) probar(() => moverObjeto(c, cat, x));
   if (d.monedas) { p.monedas ??= {}; for (const k of MONEDAS) if (d.monedas[k] !== undefined) p.monedas[k] = entero(d.monedas[k], 0, 1e7); }
+  for (const x of d.objetos ?? []) probar(() => moverObjeto(c, cat, x));
   return errores;
 }
 export const MONEDAS = ['ppt', 'po', 'pe', 'pp', 'pc'];
 
+const VALE = { ppt: 1000, po: 100, pe: 50, pp: 10, pc: 1 };
+/** Descuenta "15 po" × n. Usa esa moneda si alcanza; si no, cambia todo lo que lleva. */
+function pagar(p, precio, n) {
+  const m = String(precio ?? '').match(/(\d[\d. ]*) (ppt|po|pe|pp|pc)/);
+  if (!m) throw new Error('Ese objeto no tiene precio: arreglalo con el DM.');
+  const costo = Number(m[1].replace(/[. ]/g, '')) * n, bolsa = { ...p.monedas };
+  if ((bolsa[m[2]] ?? 0) >= costo) bolsa[m[2]] -= costo;
+  else {
+    let queda = MONEDAS.reduce((s, k) => s + (bolsa[k] ?? 0) * VALE[k], 0) - costo * VALE[m[2]];
+    if (queda < 0) throw new Error(`No alcanza: cuesta ${costo} ${m[2]}.`);
+    Object.assign(bolsa, { ppt: 0, pe: 0 });
+    for (const k of ['po', 'pp', 'pc']) { bolsa[k] = Math.floor(queda / VALE[k]); queda %= VALE[k]; }
+  }
+  p.monedas = bolsa;
+}
+
 /** Suma o resta un objeto, y lo equipa o lo guarda. Solo se lleva una armadura y un escudo a la vez. */
-export function moverObjeto(c, cat, { nombre, cantidad = 0, equipado }) {
+export function moverObjeto(c, cat, { nombre, cantidad = 0, equipado, comprar }) {
   const eq = c.personaje.equipo, o = objetoDe(cat, nombre), n = entero(cantidad, -9999, 9999);
   if (n > 0) { const x = estaProhibido(c, nombre); if (x) throw new Error(`"${nombre}" está prohibido en esta campaña.`); }
+  if (comprar && n > 0) pagar(c.personaje, o?.precio, n);
   const suelto1 = o && cat.porNombre.get(ide(nombre)) ? desarmar(o, n) : { nombre: String(nombre).trim().slice(0, 200), cantidad: n };
   let i = eq.findIndex((x) => ide(x.nombre) === ide(suelto1.nombre) || ide(x.nombre) === ide(nombre));
   if (n > 0) { if (i < 0) { eq.push({ nombre: suelto1.nombre, cantidad: 0 }); i = eq.length - 1; } eq[i].cantidad += suelto1.cantidad; }
@@ -526,7 +544,7 @@ export function recibirEquipo(c, cat) {
   const dar = (t, clave) => t.split(' + ').forEach((i, j) => {
     const [n, x] = i.split(/ x(?=\d+$)/);
     const ids = n[0] === '*' ? f.decisiones.find((d) => d.clave === `${clave}${j ? `:${j}` : ''}:cual`)?.elegidos.map((o) => o.nombre) ?? ['Símbolo sagrado'] : Array(1).fill(cat.de.objetos.get(n)?.nombre ?? n);
-    for (const nombre of ids) moverObjeto(c, cat, { nombre, cantidad: n[0] === '*' ? 1 : Number(x ?? 1) });
+    for (const nombre of ids) if (!estaProhibido(c, nombre)) moverObjeto(c, cat, { nombre, cantidad: n[0] === '*' ? 1 : Number(x ?? 1) });
   });
   (clase.opcionesEquipo ?? []).forEach((ops, k) => {
     const clave = `${clase.id}:equipo:${k + 1}`;
