@@ -1,0 +1,9 @@
+- web-design-guidelines: https://github.com/vercel-labs/agent-skills @ 18e8440f8e9eebe072fe1617bf19af957e942a97
+- remotion-best-practices: https://github.com/remotion-dev/skills @ 2d814248b8204fd4ee081ec67a8d334f020a3b88
+- frontend-design: https://github.com/anthropics/skills @ 719bc4d770751e89b8937629f83a2f87bcdef070
+- grill-me: https://github.com/mattpocock/skills @ 688f28b1fffc493a91d0d92f4a41ec1a8a853194
+- grilling: https://github.com/mattpocock/skills @ 688f28b1fffc493a91d0d92f4a41ec1a8a853194
+- hyperframes-cli: https://github.com/heygen-com/hyperframes @ 3eb71f5abbad0334efc2f4a69bee4ba500933570
+- hyperframes: https://github.com/heygen-com/hyperframes @ 3eb71f5abbad0334efc2f4a69bee4ba500933570
+- agent-browser: https://github.com/vercel-labs/agent-browser @ 4afc37cda839e2b6c6811c8967cfea98e8193492
+- find-skills: https://github.com/vercel-labs/skills @ cf40f6eb937e8ec9212250622e95d59b276f6802
