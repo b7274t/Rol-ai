@@ -5,11 +5,13 @@ export const fichaVacia = () => ({
   ca: 10, velocidad: 30, vida: { actual: 0, max: 0 },
   competencias: [], ataques: [], rasgos: [],
   hechizos: [], espacios: {}, equipo: [],
+  // Estado de juego
+  recursos: [], dados: [], temporales: 0, condiciones: [], inspiracion: false, concentracion: '', muerte: { exitos: 0, fallos: 0 }, monedas: {},
 });
 
 const campanaNueva = (nombre) => ({
   id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, nombre, dm: 'DM', jugadores: [],
-  personaje: fichaVacia(), nivel20: '',
+  personaje: fichaVacia(), hoja: null, nivel20: '', // hoja: las decisiones del creador; null si la ficha es importada
   reglas: [], prohibidos: [], pendientes: [],
   dados: 'virtual', iniciativa: 5, pausado: false,
   resumen: '', recuerdos: [], registro: [], actualizado: Date.now(),

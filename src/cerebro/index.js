@@ -3,8 +3,10 @@ import { Almacen } from './estado.js';
 import { Mesa } from './mesa.js';
 import { Jugador } from './jugador.js';
 import { bajarPdf, urlPersonaje } from './nivel20.js';
-import { pilotar } from './piloto.js';
-import { actualizarFicha } from './ficha.js';
+import { actualizarFicha, cambiarEstado, cambiarVida, descansar, lanzarHechizo, usarRecurso } from './ficha.js';
+import { tirar } from './dados.js';
+import { aplicar, editarHoja, hojaNueva, recibirEquipo, tirarCaracteristicas } from './hoja.js';
+import { fichaVacia } from './estado.js';
 
 const corto = (v, n) => String(v ?? '').trim().slice(0, n);
 const listaCorta = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => corto(x, 300)).filter(Boolean))].slice(0, 100) : []);
@@ -59,8 +61,35 @@ export class Cerebro {
         return mesa.publicar();
       }
       case 'ficha': actualizarFicha(c, d.cambios); return mesa.publicar();
+      // El creador: la persona y la IA cambian la misma hoja.
+      case 'hoja': {
+        if (d.nueva) { const { nombre, apodos, personalidad } = d.vacia ? {} : c.personaje; c.personaje = { ...fichaVacia(), nombre: nombre ?? '', apodos: apodos ?? [], personalidad: personalidad ?? '' }; c.hoja = hojaNueva(); }
+        if (!c.hoja) throw new Error('Esta ficha es importada: pasala al creador para editarla.');
+        if (d.tirar) tirarCaracteristicas(c);
+        const errores = d.cambios ? editarHoja(c, this.jugador.cat, d.cambios) : [];
+        if (d.equipoInicial) recibirEquipo(c, this.jugador.cat);
+        aplicar(c, this.jugador.cat);
+        mesa.publicar();
+        if (errores.length) throw new Error(errores.join('\n'));
+        return undefined;
+      }
+      case 'tirar': {
+        const r = tirar(d.expresion, d.modo), t = `${corto(d.motivo, 80)}: ${r.detalle} = ${r.total}${[1, 20].includes(r.natural) ? ` (${r.natural} natural)` : ''}`;
+        mesa.anotar(c.personaje.nombre, t, 'sistema'); // queda en la charla: la IA también lo ve
+        mesa.publicar();
+        return t;
+      }
+      case 'jugar': {
+        const r = d.vida !== undefined || d.temporales !== undefined ? cambiarVida(c, d.vida ?? 0, d.temporales) : d.recurso ? usarRecurso(c, d.recurso, d.cantidad)
+          : d.hechizo ? lanzarHechizo(c, d.hechizo, d.nivel, d.ritual) : d.descanso ? descansar(c, d.descanso, d.dados) : cambiarEstado(c, d);
+        if (d.espacio) { const e = c.personaje.espacios[d.espacio]; if (e) e.usados = Math.min(e.max, Math.max(0, e.usados + d.cantidad)); }
+        mesa.publicar();
+        return r;
+      }
       case 'pedirFicha': {
-        const mensaje = await this.jugador.trabajarFicha(c, corto(d.pedido, 2000));
+        const pedido = corto(d.pedido, 2000);
+        // Una ficha importada se sigue editando a mano; lo demás pasa por el creador.
+        const mensaje = d.rehacer ? await this.jugador.rehacer(c) : await (c.hoja || !c.personaje.nombre ? this.jugador.trabajarHoja(c, pedido) : this.jugador.trabajarFicha(c, pedido));
         mesa.publicar();
         return mensaje;
       }
@@ -71,23 +100,6 @@ export class Cerebro {
         const mensaje = await this.jugador.trabajarFicha(c, 'Importá este personaje desde el PDF de Nivel20. Si es el mismo de la ficha actual, conservá su personalidad y sus apodos. Si no tiene personalidad, creale una acorde a su historia.', pdf);
         mesa.publicar();
         return mensaje;
-      }
-      case 'pilotar': {
-        // La IA piensa el personaje, lo arma en la página de Nivel20 y la ficha de la app se copia de ahí.
-        const pedido = corto(d.pedido, 2000), { pagina, paso } = d;
-        const nuevo = !c.nivel20 || !c.personaje.nombre;
-        if (!c.personaje.nombre) {
-          paso('Piensa quién quiere ser…');
-          await this.jugador.trabajarFicha(c, `Creá un personaje completo y original, con personalidad marcada. ${pedido || 'Elegí todo vos, nivel 1.'}`);
-          mesa.publicar();
-        }
-        const enlace = await pilotar({
-          ...d, ia: this.jugador.ia, propio: nuevo ? null : c.nivel20,
-          pedido: nuevo ? `Creá en Nivel20 un personaje nuevo de D&D 5e según este plan. Poné la personalidad en su historia.\n${JSON.stringify(c.personaje)}\n${pedido}` : `Hacé este cambio en tu personaje, ${c.nivel20}: ${pedido}\nDespués la ficha de la app se copia de Nivel20: si allá falta algo de este equipo, agregalo. ${JSON.stringify(c.personaje.equipo)}`,
-          reglas: `Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.\nReglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.`,
-        });
-        paso('Trae la ficha a la app…');
-        return this.pedir('nivel20', { enlace, pdf: await pagina.pdf(enlace) });
       }
       default: throw new Error(`Pedido desconocido: ${evento}`);
     }

@@ -1,9 +1,12 @@
 // Todo lo que habla con la IA: interpretar al personaje, medir si conviene hablar, armar la ficha y resumir.
 import { tirar } from './dados.js';
-import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, descansar } from './ficha.js';
+import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, cambiarEstado, usarRecurso, descansar } from './ficha.js';
+import { catalogo, consultar } from './catalogo.js';
+import { aplicar, editarHoja, hojaNueva, moverObjeto, pendientes, recibirEquipo, MONEDAS } from './hoja.js';
+import { fichaVacia } from './estado.js';
 
-export const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
-export const T = { type: 'string' }, N = { type: 'integer' };
+const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
+const T = { type: 'string' }, N = { type: 'integer' };
 
 const ESQUEMA_FICHA = obj({
   nombre: T, apodos: { type: 'array', items: T, description: 'Formas cortas en que lo pueden llamar en la mesa' },
@@ -25,16 +28,42 @@ const EDITAR = {
   input_schema: ESQUEMA_FICHA,
 };
 
+const LISTA = (items, description) => ({ type: 'array', items, ...(description && { description }) });
+const ARMAR = {
+  name: 'armar_personaje',
+  description: 'Arma o cambia el personaje en el creador, que aplica las reglas de D&D 5e y calcula todos los números. Mandá solo lo que cambia. Devuelve lo que falta decidir, con las opciones válidas: usá esos nombres.',
+  input_schema: obj({
+    nombre: T, apodos: LISTA(T, 'Formas cortas en que lo pueden llamar en la mesa'), alineamiento: T,
+    personalidad: { type: 'string', description: 'Carácter, objetivo, miedo, defecto, forma de hablar y vínculos. En segunda persona.' },
+    raza: T, clases: LISTA(obj({ clase: T, nivel: N }), 'Todas sus clases con el nivel que queda en cada una. La primera es la inicial. Para subir de nivel, mandalas con el nivel nuevo.'),
+    trasfondo: T, trasfondo_propio: { ...obj({ nombre: T, texto: T }), description: 'Solo si el trasfondo es Personalizado' },
+    caracteristicas: { ...obj({ metodo: { type: 'string', enum: ['estandar', 'puntos', 'tirada', 'libre'] }, fue: N, des: N, con: N, int: N, sab: N, car: N }, []), description: 'Valores antes de sumar la raza. estandar: repartir 15, 14, 13, 12, 10, 8. puntos: 27 puntos, de 8 a 15. tirada: la app tira los dados y te dice qué repartir. libre: solo si la mesa lo permite.' },
+    elecciones: LISTA(obj({ clave: { type: 'string', description: 'Tal como figura en lo que falta decidir' }, valores: LISTA(T) }), 'Reemplaza lo elegido antes en esa clave'),
+    objetos: LISTA(obj({ nombre: T, cantidad: { type: 'integer', description: 'Cuántos sumar, o negativo para restar' }, equipado: { type: 'boolean' } }, ['nombre']), 'Un arma o armadura +1 se escribe "Espada larga +1"'),
+    monedas: { ...obj({ ppt: N, po: N, pe: N, pp: N, pc: N }, []), description: 'Cuántas quedan' },
+    extras: LISTA(obj({ nombre: T, texto: T, ca: N, vida: N, velocidad: N, iniciativa: N, salv: N, fue: N, des: N, con: N, int: N, sab: N, car: N, bono: N, danio: T, quitar: { type: 'boolean' } }, ['nombre']), 'Beneficios que otorgó el DM fuera de las reglas, con lo que suman. Con danio agrega un ataque.'),
+  }, []),
+};
+const CONSULTAR = {
+  name: 'consultar', description: 'Busca en los libros cargados: qué hace un conjuro, rasgo, objeto, estado o regla. Con clase o nivel lista los conjuros.',
+  input_schema: obj({ texto: T, tipo: { type: 'string', enum: ['conjuro', 'objeto', 'raza', 'clase', 'trasfondo', 'dote', 'regla'] }, clase: { type: 'string', description: 'Solo conjuros de esta clase' }, nivel: { type: 'integer', description: 'Solo conjuros de este nivel; 0 son trucos' } }, []),
+};
+const SOLO_DM = 'Durante la partida, solo cuando el DM otorgó el cambio (subir de nivel, por ejemplo).';
+
 const HERRAMIENTAS = [
   { name: 'tirar_dado', description: 'Tira dados. Usala siempre que haga falta un número al azar; nunca inventes un resultado.',
     input_schema: obj({ expresion: { type: 'string', description: 'Por ejemplo 1d20+5' }, motivo: T, modo: { type: 'string', enum: ['normal', 'ventaja', 'desventaja'] } }, ['expresion', 'motivo']) },
   { name: 'lanzar_hechizo', description: 'Lanza un hechizo de tu ficha y descuenta el espacio.',
-    input_schema: obj({ nombre: T, nivel_espacio: { type: 'integer', description: 'Para lanzarlo a nivel superior' } }, ['nombre']) },
-  { name: 'cambiar_vida', description: 'Aplica a tu personaje daño (negativo) o curación (positivo) que haya dicho la mesa.', input_schema: obj({ cantidad: N }) },
-  { name: 'cambiar_objeto', description: 'Suma o resta objetos, munición o monedas de tu equipo.', input_schema: obj({ nombre: T, cantidad: N }) },
-  { name: 'descansar', description: 'Cuando el DM da por hecho un descanso.', input_schema: obj({ tipo: { type: 'string', enum: ['corto', 'largo'] } }) },
+    input_schema: obj({ nombre: T, nivel_espacio: { type: 'integer', description: 'Para lanzarlo a nivel superior' }, ritual: { type: 'boolean', description: 'Sin gastar espacio, tarda 10 minutos más' } }, ['nombre']) },
+  { name: 'cambiar_vida', description: 'Aplica a tu personaje daño (negativo) o curación (positivo) que haya dicho la mesa.', input_schema: obj({ cantidad: N, temporales: { type: 'integer', description: 'Puntos de golpe temporales que recibe' } }, ['cantidad']) },
+  { name: 'cambiar_objeto', description: 'Suma o resta objetos, munición o monedas de tu equipo.', input_schema: obj({ nombre: { type: 'string', description: 'Para monedas: ppt, po, pe, pp o pc' }, cantidad: N, equipado: { type: 'boolean', description: 'Ponérselo o empuñarlo; false para guardarlo' } }, ['nombre', 'cantidad']) },
+  { name: 'usar_recurso', description: 'Gasta usos de un rasgo limitado de tu ficha (Furia, Puntos de ki, Canalizar Divinidad). Negativo los devuelve.', input_schema: obj({ nombre: T, cantidad: N }, ['nombre']) },
+  { name: 'cambiar_estado', description: 'Condiciones que sufrís (la lista completa), inspiración, concentración (vacía si se corta) y salvaciones de muerte.', input_schema: obj({ condiciones: LISTA(T), inspiracion: { type: 'boolean' }, concentracion: T, muerte: obj({ exitos: N, fallos: N }) }, []) },
+  { name: 'descansar', description: 'Cuando el DM da por hecho un descanso.', input_schema: obj({ tipo: { type: 'string', enum: ['corto', 'largo'] }, dados_de_golpe: { type: 'integer', description: 'Cuántos gastar para curarte en un descanso corto' } }, ['tipo']) },
+  CONSULTAR,
   { name: 'recordar', description: 'Guarda para siempre algo importante: un PNJ, una promesa, una pista, una deuda.', input_schema: obj({ hecho: T }) },
-  { ...EDITAR, description: `${EDITAR.description} Durante la partida, solo cuando el DM otorgó el cambio (subir de nivel, por ejemplo).` },
+  { ...ARMAR, description: `${ARMAR.description} ${SOLO_DM}` },
+  { ...EDITAR, description: `${EDITAR.description} ${SOLO_DM}` },
   { name: 'pasar', description: 'Quedarte en silencio porque no te hablaban a vos o no tenés nada que aportar.', input_schema: null },
 ];
 
@@ -62,6 +91,7 @@ ${li(c.prohibidos, 'Nada.')}
 - Hacés solo lo que permiten tu ficha, el turno y las reglas de la mesa. Si el DM dice que no, lo aceptás y elegís otra cosa.
 - Dejás lugar a los demás: sos parte del grupo, no el protagonista.
 - Los dados salen siempre de tirar_dado. Tirá cuando el DM lo pida o cuando declarás un ataque.
+- Si no sabés de memoria qué hace un conjuro, rasgo u objeto, buscalo con consultar antes de usarlo.
 - Cuando te hacen daño o te curan, actualizá la vida. Cuando pasa algo importante, guardalo con recordar.
 
 # Cómo hablás
@@ -88,7 +118,7 @@ ${ult}
 
 export class Jugador {
   /** ia: una instancia de Gemini, o cualquier objeto con el mismo generar(). */
-  constructor(ia) { this.ia = ia; }
+  constructor(ia) { this.ia = ia; this.cat = catalogo(); }
 
   /** Ejecuta una herramienta sobre la campaña. Devuelve el texto que ve la IA; los errores se le devuelven para que corrija. */
   usar(c, nombre, d) {
@@ -98,14 +128,42 @@ export class Jugador {
         const r = tirar(d.expresion, d.modo);
         return `${d.motivo}: ${r.detalle} = ${r.total}${r.natural === 20 ? ' (20 natural)' : r.natural === 1 ? ' (1 natural)' : ''}`;
       }
-      case 'lanzar_hechizo': return lanzarHechizo(c, d.nombre, d.nivel_espacio);
-      case 'cambiar_vida': return cambiarVida(c, d.cantidad);
-      case 'cambiar_objeto': return cambiarObjeto(c, d.nombre, d.cantidad);
-      case 'descansar': return descansar(c, d.tipo);
+      case 'lanzar_hechizo': return lanzarHechizo(c, d.nombre, d.nivel_espacio, d.ritual);
+      case 'cambiar_vida': return cambiarVida(c, d.cantidad, d.temporales);
+      case 'cambiar_objeto': return this.objeto(c, d);
+      case 'usar_recurso': return usarRecurso(c, d.nombre, d.cantidad);
+      case 'cambiar_estado': return cambiarEstado(c, d);
+      case 'descansar': return descansar(c, d.tipo, d.dados_de_golpe);
+      case 'consultar': return consultar(this.cat, d);
+      case 'armar_personaje': return this.armar(c, d);
       case 'recordar': c.recuerdos.push(String(d.hecho).slice(0, 400)); c.recuerdos = c.recuerdos.slice(-150); return `Recuerdo guardado: ${d.hecho}`;
       case 'editar_ficha': return `Ficha actualizada: ${actualizarFicha(c, d).join(', ')}.`;
       default: throw new Error(`No existe la herramienta ${nombre}`);
     }
+  }
+
+  /** Con el creador, los objetos se reconocen y cambian la CA y los ataques. */
+  objeto(c, d) {
+    if (!c.hoja) return cambiarObjeto(c, d.nombre, d.cantidad);
+    const moneda = MONEDAS.find((k) => k === String(d.nombre).trim().toLowerCase());
+    if (moneda) return cambiarEstado(c, { monedas: { [moneda]: d.cantidad } });
+    moverObjeto(c, this.cat, d);
+    const f = aplicar(c, this.cat);
+    return `Equipo: ${c.personaje.equipo.map((x) => `${x.nombre}${x.cantidad > 1 ? ` ×${x.cantidad}` : ''}${x.equipado ? ' (puesto)' : ''}`).join(', ')}. CA ${f.ca}.${f.avisos.length ? ` ${f.avisos.join(' ')}` : ''}`;
+  }
+
+  /** Aplica lo que pidió la IA en el creador y le cuenta qué falta. Lo válido queda aunque otra parte falle. */
+  armar(c, d) {
+    const errores = editarHoja(c, this.cat, d);
+    let f = aplicar(c, this.cat);
+    if (!f.faltan.length && !c.hoja.equipoInicial) { recibirEquipo(c, this.cat); f = aplicar(c, this.cat); }
+    const p = c.personaje;
+    const faltan = [!p.nombre && '- nombre', !p.personalidad && '- personalidad', pendientes(f, c)].filter(Boolean).join('\n');
+    const t = `${errores.length ? `No se pudo:\n${errores.map((x) => `- ${x}`).join('\n')}\n` : ''}${faltan ? `Falta decidir (clave | qué es):\n${faltan}` : 'Personaje completo.'}${f.avisos.length ? `\nAvisos: ${f.avisos.join(' ')}` : ''}
+Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, ${Object.entries(p.caracteristicas).map(([k, v]) => `${k} ${v}`).join(', ')}.`;
+    c.hoja.completa = !faltan;
+    if (errores.length) throw new Error(t);
+    return t;
   }
 
   async bucle(c, { system, partes, herramientas, alUsar, vueltas = 8, forzar, largo, terminado }) {
@@ -117,7 +175,7 @@ export class Jugador {
       ? [inicio, ...vueltasPrevias.flatMap((v) => v.contents)]
       : [{ role: 'user', parts: [...partes, { text: `Ya usaste herramientas en esta misma jugada; no las repitas:\n${hechos.join('\n')}\nSeguí desde ahí.` }] }]);
     for (let i = 0; i < vueltas; i++) {
-      const r = await this.ia.generar({ modelos, paciencia: largo ? 25000 : 4000, system, contents, herramientas: declarar(herramientas), forzar: forzar && i === 0, largo });
+      const r = await this.ia.generar({ modelos, paciencia: largo ? 25000 : 4000, system, contents, herramientas: declarar(herramientas), forzar: typeof forzar === 'function' ? forzar() : forzar && i === 0, largo });
       if (!r.llamadas.length) return r.texto;
       if (r.llamadas.some((l) => l.name === 'pasar')) return '';
       // Se sigue con el mismo modelo; los demás quedan de respaldo.
@@ -145,7 +203,7 @@ export class Jugador {
     const pedido = directo
       ? 'Te acaban de dar la palabra. Actuá o respondé ahora.'
       : 'Nadie te llamó: tomás la iniciativa porque tu personaje tiene motivo. Si al pensarlo no hay nada que valga la pena, usá pasar.';
-    return this.bucle(c, { system: instrucciones(c), partes: [{ text: `${contexto(c)}\n\n${pedido}` }], herramientas: HERRAMIENTAS, alUsar });
+    return this.bucle(c, { system: instrucciones(c), partes: [{ text: `${contexto(c)}\n\n${pedido}` }], herramientas: HERRAMIENTAS.filter((h) => h.name !== (c.hoja ? 'editar_ficha' : 'armar_personaje')), alUsar });
   }
 
   /** Decide rápido y barato si el personaje tiene motivo para hablar, y detecta reglas nuevas dichas en la mesa. */
@@ -166,12 +224,49 @@ prohibe: nombres cortos de clases, especies, hechizos u objetos que esa regla pr
     return { ganas: Math.min(10, Math.max(0, Number(d.ganas) || 0)), regla: String(d.regla ?? '').trim(), prohibe: Array.isArray(d.prohibe) ? d.prohibe.map(String) : [] };
   }
 
-  /** Crea, importa o modifica la ficha. pdf: base64 opcional exportado de Nivel20. */
+  /** La IA crea o cambia su personaje en el creador de la app, hasta que no quede nada por decidir. */
+  async trabajarHoja(c, instruccion) {
+    const antes = JSON.stringify([c.personaje, c.hoja]);
+    c.hoja ??= hojaNueva();
+    let guardo = false;
+    const f = aplicar(c, this.cat), listo = () => guardo && c.hoja.completa;
+    try {
+      const texto = await this.bucle(c, {
+        system: `Armás personajes de D&D 5e (2014) para la campaña "${c.nombre}" con armar_personaje, que conoce las reglas. Hacé el pedido y seguí hasta que no falte decidir nada. Mandá en cada llamada todo lo que puedas: en la primera, nombre, personalidad, raza, clases, trasfondo y características; en las siguientes, todas las elecciones que figuren como pendientes. Elegí opciones que combinen entre sí y con la personalidad: la característica principal de la clase va alta, y una mejora son dos +1 que pueden ir a la misma. En un cambio, no toques lo que no te pidieron.
+Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.
+Reglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.
+Razas: ${this.cat.razas.map((r) => [r.nombre, r.subs?.length && `(${r.subs.map((s) => s.nombre).join(', ')})`].filter(Boolean).join(' ')).join(', ')}.
+Clases: ${this.cat.clases.map((x) => x.nombre).join(', ')}.
+Trasfondos: ${this.cat.trasfondos.map((x) => x.nombre).join(', ')}.`,
+        partes: [{ text: `Ficha actual: ${JSON.stringify(c.personaje)}\nDecisiones tomadas: ${JSON.stringify(c.hoja)}\n${f.faltan.length ? `Falta decidir (clave | qué es):\n${pendientes(f, c)}\n` : ''}\nPedido: ${instruccion}` }],
+        herramientas: [ARMAR, CONSULTAR], vueltas: 12, forzar: () => !listo(), largo: 32000, alUsar: (n) => { guardo ||= n === 'armar_personaje'; }, terminado: listo,
+      });
+      if (JSON.stringify([c.personaje, c.hoja]) === antes) throw new Error(texto || 'La IA no hizo cambios. Probá de nuevo.');
+    } catch (e) {
+      [c.personaje, c.hoja] = JSON.parse(antes);
+      throw e;
+    }
+    const p = c.personaje, n = aplicar(c, this.cat).faltan.length;
+    return `${c.hoja.completa ? 'Personaje listo' : 'Quedó a medias'}: ${[p.nombre, p.clase, `nivel ${p.nivel}`].filter(Boolean).join(', ')}.${n ? ` Falta decidir ${n} cosa${n > 1 ? 's' : ''}.` : ''}`;
+  }
+
+  /** Vuelve a hacer en el creador un personaje importado, para que la app calcule sus números. */
+  async rehacer(c) {
+    const viejo = JSON.stringify(c.personaje), { nombre, apodos, personalidad, alineamiento, equipo } = c.personaje;
+    const antes = [c.personaje, c.hoja];
+    c.personaje = { ...fichaVacia(), nombre, apodos, personalidad, alineamiento, equipo };
+    c.hoja = { ...hojaNueva(), equipoInicial: true };
+    try { return await this.trabajarHoja(c, `Rehacé en el creador este personaje, lo más parecido posible. El equipo ya está pasado. Si algo no existe en las opciones, elegí lo más cercano. Usá el método libre con características que, sumando la raza y las mejoras, den las originales.\n${viejo}`); } catch (e) { [c.personaje, c.hoja] = antes; throw e; }
+  }
+
+  /** Importa una ficha de un PDF de Nivel20 (base64), o cambia una importada. */
   async trabajarFicha(c, instruccion, pdf) {
     const partes = [];
     if (pdf) partes.push({ inlineData: { mimeType: 'application/pdf', data: pdf } });
     partes.push({ text: `Ficha actual: ${JSON.stringify(c.personaje)}\n\nPedido: ${instruccion}` });
     let guardo = false;
+    const hoja = c.hoja;
+    c.hoja = null; // una ficha importada no sale del creador
     const texto = await this.bucle(c, {
       system: `Administrás la ficha de un personaje de D&D 5e para la campaña "${c.nombre}". Hacé el pedido con editar_ficha, con números correctos según el manual (modificadores, competencia, vida, espacios de conjuro). Si te dan un PDF, copiá sus datos tal cual, sin inventar lo que falta.
 Prohibido en esta campaña: ${c.prohibidos.join(', ') || 'nada'}.
@@ -179,7 +274,7 @@ Reglas de la mesa: ${c.reglas.join(' | ') || 'ninguna'}.
 Hacé todos los cambios en una sola llamada.`,
       partes, herramientas: [EDITAR], forzar: true, largo: 32000, alUsar: () => { guardo = true; },
       terminado: () => guardo, // con la ficha guardada no hace falta otra vuelta, que volvería a mandar el PDF entero
-    });
+    }).finally(() => { if (!guardo) c.hoja = hoja; else if (hoja) Object.assign(c.personaje, { recursos: [], dados: [] }); });
     if (!guardo) throw new Error(texto || 'No se pudo actualizar la ficha.');
     const p = c.personaje;
     return `Ficha guardada: ${[p.nombre, p.clase, `nivel ${p.nivel}`].filter(Boolean).join(', ')}.`;

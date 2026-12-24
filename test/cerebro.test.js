@@ -7,7 +7,6 @@ import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibi
 import { urlPdf } from '../src/cerebro/nivel20.js';
 import { Gemini } from '../src/cerebro/gemini.js';
 import { Cerebro } from '../src/cerebro/index.js';
-import { pilotar } from '../src/cerebro/piloto.js';
 
 const discoFalso = () => { const m = new Map(); return { getAllKeys: async () => [...m.keys()], getItem: async (k) => m.get(k) ?? null, setItem: async (k, v) => { m.set(k, v); } }; };
 const N = ['Kaelen Sombra', 'Kaelen', 'Kae'];
@@ -185,27 +184,4 @@ test('Nivel20: manda el PDF y arma la ficha; clave y modelos', async () => {
   await assert.rejects(new Gemini('mala', { traer: async () => res(400, { error: { message: 'API key not valid' } }) }).comprobar(), /no aceptó esa clave/);
   const g = new Gemini('k', { traer: async () => res(200, { models: [{ name: 'models/gemini-5.0-flash', supportedGenerationMethods: ['generateContent'] }] }) });
   assert.deepEqual((await g.comprobar()).jugador, ['gemini-5.0-flash'], 'si Google retira los conocidos, usa el Flash que haya');
-});
-
-test('piloto de Nivel20: pide ayuda para entrar, respeta personajes ajenos y termina en el propio', async () => {
-  const P = 'https://nivel20.com/games/dnd-5/characters/';
-  let url = 'https://accounts.google.com/x', saturado = true;
-  const hechas = [], ayudas = [], vistas = [];
-  const pagina = {
-    ver: async () => ({ url, titulo: '', texto: `[1 enlace Viejo] [2 botón Guardar] ${hechas.length}`, personajes: [5] }),
-    correr: async (a) => { hechas.push(a.tipo); url = a.tipo === 'ir' ? 'https://nivel20.com/' : a.n === 1 ? `${P}5-viejo` : `${P}900-kae`; return {}; },
-  };
-  const guion = [['tocar', { n: 1 }], ['terminar'], ['tocar', { n: 2 }], ['terminar']];
-  const ia = { generar: async ({ contents }) => {
-    if (saturado) { saturado = false; throw new Error('Se agotó por ahora el cupo'); }
-    vistas.push(contents[0].parts[0].text);
-    const [name, args] = guion.shift();
-    return { llamadas: [{ name, args }] };
-  } };
-  const base = { ia, pedido: 'Creá', reglas: '', pagina, paso() {}, sigue: () => true, pausa: 1, ayuda: async (m) => { ayudas.push(m); url = 'https://nivel20.com/'; } };
-  assert.equal(await pilotar(base), `${P}900-kae`);
-  assert.equal(ayudas.length, 1); assert.match(ayudas[0], /iniciar sesión/);
-  assert.deepEqual(hechas, ['tocar', 'ir', 'tocar'], 'sale del personaje ajeno sin tocarlo');
-  assert.match(vistas[1], /ya estaba en la cuenta/); assert.match(vistas[2], /terminar: no se pudo/);
-  await assert.rejects(pilotar({ ...base, sigue: () => false }), /Detuviste/);
 });
