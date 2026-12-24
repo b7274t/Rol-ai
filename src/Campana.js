@@ -1,10 +1,10 @@
 import { Platform, ScrollView, Share, Text, View } from 'react-native';
-import { Boton, Campo, Chip, ListaEditable, Seccion, e } from './ui';
+import { Barra, Boton, Campo, Chip, ListaEditable, Seccion, e } from './ui';
 
 export function Campana({ c, mandar, alSalir, diagnostico }) {
   const cambiar = (d) => mandar('ajustes', d);
   return (
-    <ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1 }}><Barra titulo={c.nombre} nota="Campaña" /><ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
       {c.pendientes.length > 0 && (
         <Seccion titulo="¿Es una regla del DM?" nota="Lo escuchó en la mesa, pero no sabe quién lo dijo.">
           {c.pendientes.map((p, i) => (
@@ -50,6 +50,6 @@ export function Campana({ c, mandar, alSalir, diagnostico }) {
         <Boton titulo="Compartir diagnóstico" alTocar={() => Share.share({ message: `Rol IA, Android ${Platform.Version}\n${diagnostico() || 'Sin pedidos todavía'}` })} />
       </Seccion>
       <Boton titulo="Cambiar de campaña" alTocar={alSalir} />
-    </ScrollView>
+    </ScrollView></View>
   );
 }

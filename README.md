@@ -32,10 +32,10 @@ Una regla se aplica directamente si en "Habla" está marcado el DM. Si no, pide 
 
 Está en la pestaña Ficha y es compatible con quinta edición (reglas de 2014). La persona y la IA editan el mismo personaje, y la app calcula los números.
 
-- **Hoja:** para jugar. Tocá un número y tira el dado; lleva vida, espacios, usos, descansos, estados y equipo.
+- **La hoja:** para jugar, en cinco pestañas: General, Tiradas, Conjuros, Rasgos y Equipo. Tocá un número en azul y tira el dado; lleva vida, espacios, usos, descansos y estados.
 - **Editar:** raza, clase o varias clases, niveles del 1 al 20, características, trasfondo, equipo y conjuros. Marca lo que falta decidir y no deja elegir lo prohibido en la campaña.
-- **Reglas:** buscador de conjuros, objetos, clases y reglas.
-- **Libros:** suma razas, clases, subclases, trasfondos, dotes, conjuros y objetos de un PDF tuyo (hasta 50 MB y 1000 páginas) o de un texto que pegues. Lo lee Gemini por partes: revisá lo que trajo antes de jugar.
+- **Más, Reglas:** buscador de conjuros, objetos, clases y reglas.
+- **Más, Libros:** suma razas, clases, subclases, trasfondos, dotes, conjuros y objetos de un PDF tuyo (hasta 50 MB y 1000 páginas) o de un texto que pegues. Lo lee Gemini por partes: revisá lo que trajo antes de jugar.
 
 Trae solo el contenido de las reglas libres (SRD 5.1): 9 razas, 12 clases con una subclase cada una, 319 conjuros, 458 objetos, un trasfondo más el personalizado y una dote. Lo demás de los manuales tiene derechos de autor: se suma cargando tus libros. No trae monstruos.
 

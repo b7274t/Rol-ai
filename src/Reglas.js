@@ -1,7 +1,7 @@
 import { Children, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Boton, Chip, Entrada, e } from './ui';
+import { Barra, Boton, Chip, EnBarra, Entrada, e } from './ui';
 import { buscar, cuerpoDe, datosDe } from './cerebro/catalogo.js';
 import { C, F } from './tema';
 
@@ -28,7 +28,7 @@ function Tabla({ filas }) {
     <View style={[s.tabla, !ancha && { flex: 1 }]}>
       {filas.map((f, i) => (
         <View key={i} style={[s.fila, i > 0 && { borderTopWidth: 1, borderColor: C.borde }]}>
-          {f.map((x, j) => <Text key={j} style={[s.celda, ancha ? { width: j === 2 ? 190 : 86 } : { flex: x.length > 40 ? 2 : 1 }, i === 0 && { color: C.tenue }]}>{x}</Text>)}
+          {f.map((x, j) => <Text key={j} style={[s.celda, ancha ? { width: [56, 104, 200][j] ?? 86 } : { flex: x.length > 40 ? 2 : 1 }, i === 0 && { color: C.tenue }]}>{x}</Text>)}
         </View>
       ))}
     </View>
@@ -39,18 +39,12 @@ function Tabla({ filas }) {
 /** Hoja que sube desde abajo, con título y botón para cerrar. */
 export const Panel = ({ titulo, nota, alCerrar, children, pie }) => (
   <Modal visible animationType="slide" onRequestClose={alCerrar} statusBarTranslucent navigationBarTranslucent transparent>
-    <SafeAreaProvider style={{ backgroundColor: C.fondo }}>
-      <SafeAreaView style={{ flex: 1 }}>
-        <View style={s.cabeza}>
-          <View style={{ flex: 1 }}>
-            <Text accessibilityRole="header" style={e.titulo}>{titulo}</Text>
-            {nota ? <Text style={e.nota}>{nota}</Text> : null}
-          </View>
-          <Pressable accessibilityRole="button" onPress={alCerrar} style={s.cerrar}><Text style={{ color: C.acento, fontSize: 16, fontFamily: F.titulo }}>Cerrar</Text></Pressable>
-        </View>
+    <SafeAreaProvider style={{ backgroundColor: C.barra }}>
+      <SafeAreaView style={{ flex: 1 }} edges={['top']}><SafeAreaView style={{ flex: 1, backgroundColor: C.fondo }} edges={['bottom']}>
+        <Barra titulo={titulo} nota={nota} derecha={<EnBarra titulo="Cerrar" alTocar={alCerrar} />} />
         {children}
         {pie ? <View style={{ padding: 12, gap: 10 }}>{pie}</View> : null}
-      </SafeAreaView>
+      </SafeAreaView></SafeAreaView>
     </SafeAreaProvider>
   </Modal>
 );
@@ -60,13 +54,13 @@ export function Detalle({ ver, alCerrar, pie }) {
   const { tipo, x, origen } = ver;
   return (
     <Panel titulo={x.nombre} nota={[tipo, origen, x.libro].filter(Boolean).join(', ')} alCerrar={alCerrar} pie={pie}>
-      <ScrollView contentContainerStyle={[e.hoja, { gap: 14 }]}>
+      <ScrollView contentContainerStyle={e.hoja}><View style={[e.seccion, { gap: 14 }]}>
         {datosDe(tipo, x).length ? <View style={{ gap: 2 }}>{datosDe(tipo, x).map((d) => <Text key={d} style={e.nota}>{d}</Text>)}</View> : null}
         {x.tabla ? <Tabla filas={x.tabla} /> : null}
         <Texto>{cuerpoDe(x) || 'El libro no da más detalles.'}</Texto>
         {x.ideas ? <Texto>{Object.entries(x.ideas).map(([k, l]) => `**${k}**\n${l.map((i) => `• ${i}`).join('\n')}`).join('\n')}</Texto> : null}
         {(x.subs ?? []).map((sub) => <View key={sub.id} style={{ gap: 10 }}><Text style={e.titulo}>{sub.nombre}</Text><Texto>{cuerpoDe(sub)}</Texto></View>)}
-      </ScrollView>
+      </View></ScrollView>
     </Panel>
   );
 }
@@ -101,7 +95,7 @@ export function Reglas({ cat, pestanas }) {
   return (
     <View style={{ flex: 1 }}>
       {pestanas}
-      <View style={{ paddingHorizontal: 16, gap: 8 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 12, gap: 8 }}>
         <Entrada accessibilityLabel="Buscar en las reglas" value={q} onChangeText={setQ} placeholder="Buscar conjuros, objetos, reglas…" autoCorrect={false} />
         <Fila>{FILTROS.map(([n]) => <Chip key={n} titulo={n} activo={n === filtro} alTocar={() => setFiltro(n)} />)}</Fila>
         {filtro === 'Conjuros' ? (
@@ -111,7 +105,7 @@ export function Reglas({ cat, pestanas }) {
           </>
         ) : null}
       </View>
-      <FlatList data={lista} keyExtractor={({ tipo, x, origen }) => `${tipo}${x.id ?? x.nombre}${origen ?? ''}`} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled" initialNumToRender={14}
+      <FlatList data={lista} keyExtractor={({ tipo, x, origen }) => `${tipo}${x.id ?? x.nombre}${origen ?? ''}`} style={s.lista} contentContainerStyle={s.dentro} keyboardShouldPersistTaps="handled" initialNumToRender={14}
         renderItem={({ item }) => <Renglon titulo={item.x.nombre} nota={[item.tipo, item.origen, item.tipo === 'Conjuro' ? datosDe('Conjuro', item.x)[0] : item.x.detalle ?? item.x.grupo, item.x.libro].filter(Boolean).join(', ')} alTocar={() => setVer(item)} />}
         ListEmptyComponent={<Text style={e.nota}>Nada con ese nombre. Probá con otra palabra, o cargá un libro que lo tenga.</Text>}
         ListFooterComponent={<Text style={[e.nota, { paddingTop: 24, fontSize: 12, lineHeight: 17 }]}>{AVISO_SRD}</Text>} />
@@ -121,16 +115,29 @@ export function Reglas({ cat, pestanas }) {
 }
 
 /** Chips en una fila que se desliza. activo: posición del chip que tiene que quedar a la vista. */
-export function Fila({ children, activo = -1 }) {
+export function Fila({ children, activo = -1, llenar }) {
   const lista = useRef(null), x = useRef([]);
   const mostrar = () => { if (activo >= 0 && x.current[activo] !== undefined) lista.current?.scrollTo({ x: Math.max(0, x.current[activo] - 60) }); };
   useEffect(mostrar, [activo]);
   return (
-    <ScrollView ref={lista} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }} onContentSizeChange={mostrar}>
-      {activo < 0 ? children : Children.map(children, (h, i) => <View onLayout={(ev) => { x.current[i] = ev.nativeEvent.layout.x; }}>{h}</View>)}
+    <ScrollView ref={lista} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={llenar ? { flexGrow: 1 } : { gap: 8 }} onContentSizeChange={mostrar}>
+      {activo < 0 ? children : Children.map(children, (h, i) => <View style={llenar && { flexGrow: 1 }} onLayout={(ev) => { x.current[i] = ev.nativeEvent.layout.x; }}>{h}</View>)}
     </ScrollView>
   );
 }
+
+/** Pestañas subrayadas. lista: [id, título] */
+export const Pestanas = ({ lista, activa, alElegir }) => (
+  <View style={s.pestanas} accessibilityRole="tablist">
+    <Fila llenar activo={lista.findIndex(([id]) => id === activa)}>
+      {lista.map(([id, n]) => (
+        <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: id === activa }} onPress={() => alElegir(id)} style={[s.pestana, id === activa && { borderColor: C.barra }]}>
+          <Text style={{ color: id === activa ? C.barra : C.texto, fontSize: 14, fontFamily: F.titulo }}>{n}</Text>
+        </Pressable>
+      ))}
+    </Fila>
+  </View>
+);
 
 const tipoDe = (o) => (o.escuela ? 'Conjuro' : o.tipo ? 'Objeto' : '');
 /**
@@ -153,12 +160,12 @@ export function Elegir({ titulo, nota, opciones, n = 1, libre, repetible, elegid
   };
   return (
     <Panel titulo={titulo} nota={nota ?? (n > 1 ? `Elegidos ${ids.length} de ${n}` : undefined)} alCerrar={alCerrar} pie={<Boton titulo={boton} tipo="principal" desactivado={!ids.length && !elegidos.length} alTocar={() => alGuardar(ids)} />}>
-      <View style={{ paddingHorizontal: 16, gap: 8 }}>
+      <View style={{ paddingHorizontal: 12, paddingTop: 12, gap: 8 }}>
         {opciones.length > 12 ? <Entrada accessibilityLabel="Buscar opciones" value={q} onChangeText={setQ} placeholder="Buscar" autoCorrect={false} /> : null}
         {niveles.length > 1 ? <Fila>{[null, ...niveles].map((x) => <Chip key={`${x}`} titulo={x === null ? 'Todos' : x ? `Nivel ${x}` : 'Trucos'} activo={x === nivel} alTocar={() => setNivel(x)} />)}</Fila> : null}
         {arriba}
       </View>
-      <FlatList data={lista} extraData={[ids, abierto]} keyExtractor={(o) => o.id} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled" initialNumToRender={14}
+      <FlatList data={lista} extraData={[ids, abierto]} keyExtractor={(o) => o.id} style={s.lista} contentContainerStyle={s.dentro} keyboardShouldPersistTaps="handled" initialNumToRender={14}
         renderItem={({ item: o }) => {
           const no = motivo(o), veces = ids.filter((x) => x === o.id).length, datos = datosDe(tipoDe(o), o), cuerpo = cuerpoDe(o);
           return (
@@ -188,13 +195,15 @@ export const Enlace = ({ titulo, alTocar, color = C.acento }) => (
 );
 
 const s = StyleSheet.create({
-  cabeza: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 12 },
-  cerrar: { minHeight: 44, justifyContent: 'center', paddingLeft: 8 },
-  tabla: { borderRadius: 10, backgroundColor: C.panel, overflow: 'hidden' },
+  lista: { flex: 1, margin: 12, marginBottom: 0, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderWidth: 1, borderBottomWidth: 0, borderColor: C.borde, backgroundColor: C.panel },
+  dentro: { marginTop: -1, paddingHorizontal: 14, paddingBottom: 16 }, // el borde de la primera fila queda tapado
+  pestanas: { backgroundColor: C.panel, borderBottomWidth: 1, borderColor: C.borde },
+  pestana: { minHeight: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderColor: 'transparent' },
+  tabla: { borderRadius: 6, borderWidth: 1, borderColor: C.borde, overflow: 'hidden' },
   fila: { flexDirection: 'row' },
   celda: { color: C.texto, fontSize: 14, lineHeight: 19, padding: 8 },
-  renglon: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, borderColor: C.borde },
-  opcion: { borderBottomWidth: 1, borderColor: C.borde },
+  renglon: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3, borderTopWidth: 1, borderColor: C.borde },
+  opcion: { borderTopWidth: 1, borderColor: C.borde },
   marcar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingVertical: 8 },
   casilla: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: C.tenue, alignItems: 'center', justifyContent: 'center' },
 });

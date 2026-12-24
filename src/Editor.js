@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Boton, Campo, Chip, Entrada, Seccion, e } from './ui';
-import { Elegir, Enlace, Fila, Renglon, Texto } from './Reglas';
+import { Elegir, Enlace, Fila, Pestanas, Renglon, Texto } from './Reglas';
 import { Pasos } from './Hoja';
 import { ALINEAMIENTOS, CAR } from './cerebro/catalogo.js';
 import { estaProhibido } from './cerebro/ficha.js';
@@ -21,7 +21,7 @@ export function Editor({ c, f, cat, pedir, alAviso, paso, setPaso, tono, setTono
   const cerrar = () => setPanel(null);
 
   const decisiones = f.decisiones.filter((d) => pasoDe(d, hoja) === paso);
-  const Decisiones = decisiones.length ? <View style={{ gap: 8, paddingBottom: 24 }}>{decisiones.map((d) => <Decision key={d.clave} d={d} alTocar={() => elegir({
+  const Decisiones = decisiones.length ? <View style={{ gap: 8, paddingBottom: 12 }}>{decisiones.map((d) => <Decision key={d.clave} d={d} alTocar={() => elegir({
     titulo: d.titulo, opciones: d.opciones, n: d.n, libre: d.libre, repetible: d.repetible, elegidos: d.elegidos.map((o) => o.id),
     nota: d.libre ? `Al menos ${d.n}. Podés sumar los que encuentre jugando.` : undefined,
     alGuardar: (ids) => { cerrar(); guardar({ elecciones: [{ clave: d.clave, valores: ids }] }); },
@@ -66,7 +66,7 @@ export function Editor({ c, f, cat, pedir, alAviso, paso, setPaso, tono, setTono
             </Seccion>
           );
         })}
-        {total < 20 ? <Boton estilo={{ marginBottom: 24 }} titulo={hoja.clases.length ? 'Sumar otra clase' : 'Elegir clase'} tipo={hoja.clases.length ? 'normal' : 'principal'}
+        {total < 20 ? <Boton estilo={{ marginBottom: 12 }} titulo={hoja.clases.length ? 'Sumar otra clase' : 'Elegir clase'} tipo={hoja.clases.length ? 'normal' : 'principal'}
           alTocar={() => unico(hoja.clases.length ? 'Otra clase' : 'Clase', cat.clases.filter((y) => !hoja.clases.some((z) => z.id === y.id)), null, (id) => clases([...hoja.clases, { id, nivel: 1 }]))} /> : null}
         {Decisiones}
       </>
@@ -123,12 +123,10 @@ export function Editor({ c, f, cat, pedir, alAviso, paso, setPaso, tono, setTono
   return (
     <View style={{ flex: 1 }}>
       {pestanas}
-      <View style={{ paddingHorizontal: 16, paddingBottom: 10 }}>
-        <Fila activo={PASOS.findIndex(([p]) => p === paso)}>{PASOS.map(([p, n]) => <Chip key={p} titulo={cuenta(p) ? `${n} (${cuenta(p)})` : n} activo={p === paso} alTocar={() => setPaso(p)} />)}</Fila>
-      </View>
-      <ScrollView key={paso} contentContainerStyle={[e.hoja, { paddingTop: 6 }]} keyboardShouldPersistTaps="handled">
+      <Pestanas lista={PASOS.map(([p, n]) => [p, cuenta(p) ? `${n} (${cuenta(p)})` : n])} activa={paso} alElegir={setPaso} />
+      <ScrollView key={paso} contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
         {vista()}
-        {siguiente ? <Boton titulo={`Seguir con ${siguiente[1].toLowerCase()}`} tipo={cuenta(paso) ? 'normal' : 'principal'} estilo={{ marginBottom: 28 }} alTocar={() => setPaso(siguiente[0])} /> : null}
+        {siguiente ? <Boton titulo={`Seguir con ${siguiente[1].toLowerCase()}`} tipo={cuenta(paso) ? 'normal' : 'principal'} estilo={{ marginBottom: 24 }} alTocar={() => setPaso(siguiente[0])} /> : null}
         {children}
       </ScrollView>
       {panel ? <Elegir {...panel} alCerrar={cerrar} /> : null}
@@ -177,7 +175,7 @@ function Caracteristicas({ hoja, f, guardar, pedir, alAviso }) {
       <Fila>{Object.entries(METODOS).map(([m, n]) => <Chip key={m} titulo={n} activo={m === metodo} alTocar={() => cambiar(m)} />)}</Fila>
       {metodo === 'tirada' ? <Boton titulo="Tirar de nuevo" alTocar={() => pedir('hoja', { tirar: true }).catch((x) => alAviso(x.message))} /> : null}
       {CARS.map((k) => (
-        <View key={k} style={{ paddingVertical: 8, gap: 6, borderBottomWidth: 1, borderColor: C.borde }}>
+        <View key={k} style={{ paddingVertical: 8, gap: 6, borderTopWidth: 1, borderColor: C.borde }}>
           <View style={e.fila}>
             <Text style={[e.texto, { flex: 1, fontFamily: F.cuerpo }]}>{CAR[k]}</Text>
             {metodo === 'puntos' ? <Pasos valor={base[k] ?? 8} min={8} max={(base[k] ?? 8) < 15 && usados + COSTO((base[k] ?? 8) + 1) - COSTO(base[k] ?? 8) <= 27 ? 15 : base[k] ?? 8} que={CAR[k]} alCambiar={(v) => poner({ [k]: v })} /> : null}
@@ -258,7 +256,7 @@ export const Voz = ({ tono, setTono }) => (
 );
 
 const s = StyleSheet.create({
-  decision: { padding: 14, gap: 3, borderRadius: 14, borderWidth: 1, borderColor: C.borde, backgroundColor: C.panel },
-  valor: { flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: C.borde, alignItems: 'center', justifyContent: 'center' },
+  decision: { padding: 14, gap: 3, borderRadius: 8, borderWidth: 1, borderColor: C.borde, backgroundColor: C.panel },
+  valor: { flex: 1, minHeight: 44, borderRadius: 6, borderWidth: 1, borderColor: C.borde, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { cloneElement, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Boton, Entrada, Seccion, e } from './ui';
-import { C, F } from './tema';
+import { Boton, EnBarra, Entrada, Seccion, e } from './ui';
+import { C } from './tema';
 
 /** La página del personaje en Nivel20, dentro de la app. Si es privado, se puede iniciar sesión ahí mismo. */
 export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar, pestanas }) {
@@ -44,12 +44,7 @@ export function Nivel20({ c, pedir, alAviso, ocupado, alActualizar, pestanas }) 
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 16 }}>
-        {pestanas}
-        <Pressable accessibilityRole="button" disabled={ocupado} style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setCambiar(true)}>
-          <Text style={{ color: C.acento, fontSize: 15, fontFamily: F.titulo }}>Cambiar enlace</Text>
-        </Pressable>
-      </View>
+      {cloneElement(pestanas, { derecha: <EnBarra titulo="Cambiar enlace" desactivado={ocupado} alTocar={() => setCambiar(true)} /> })}
       <View style={{ flex: 1, backgroundColor: C.panel }}>
         <WebView key={`${c.nivel20}${intento}`} ref={web} source={{ uri: c.nivel20 }} style={{ flex: 1, backgroundColor: C.panel }}
           originWhitelist={['https://*']} setSupportMultipleWindows={false}

@@ -11,8 +11,8 @@ import { Mesa } from './src/Mesa';
 import { Ficha } from './src/Ficha';
 import { Campana } from './src/Campana';
 import { useFonts } from 'expo-font';
-import { ChakraPetch_500Medium } from '@expo-google-fonts/chakra-petch/500Medium';
-import { ChakraPetch_600SemiBold } from '@expo-google-fonts/chakra-petch/600SemiBold';
+import { Montserrat_500Medium } from '@expo-google-fonts/montserrat/500Medium';
+import { Montserrat_600SemiBold } from '@expo-google-fonts/montserrat/600SemiBold';
 import { C, F } from './src/tema';
 
 const PESTANAS = ['Mesa', 'Ficha', 'Campaña'];
@@ -24,7 +24,7 @@ function Principal() {
   const [escuchando, setEscuchando] = useState(false);
   const [quien, setQuien] = useState('');
   const [verCharla, setVerCharla] = useState(false);
-  const [fuentes, sinFuentes] = useFonts({ ChakraPetch_500Medium, ChakraPetch_600SemiBold });
+  const [fuentes, sinFuentes] = useFonts({ Montserrat_500Medium, Montserrat_600SemiBold });
   const [tono, setTonoLocal] = useState(1);
   const voz = useRef(null);
   const ultimoParcial = useRef(0);
@@ -60,9 +60,9 @@ function Principal() {
   else pantalla = <Campana c={c} mandar={mandar} alSalir={salir} diagnostico={con.diagnostico} />;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: C.fondo }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.barra }}><SafeAreaView edges={['bottom', 'left', 'right']} style={{ flex: 1, backgroundColor: C.panel }}>
       <StatusBar style="light" />
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: C.fondo }}>
         <View style={{ flex: 1 }}>{pantalla}</View>
         {aviso ? (
           <Pressable accessibilityRole="alert" onPress={() => setAviso('')} style={{ backgroundColor: C.texto, margin: 12, padding: 14, borderRadius: 10 }}>
@@ -70,10 +70,10 @@ function Principal() {
           </Pressable>
         ) : null}
         {c ? (
-          <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.borde }}>
+          <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: C.borde, backgroundColor: C.panel }}>
             {PESTANAS.map((p) => (
               <Pressable key={p} accessibilityRole="tab" accessibilityState={{ selected: p === pestana }} onPress={() => setPestana(p)} style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontSize: 16, fontFamily: F.titulo, color: p === pestana ? C.acento : C.tenue }}>
+                <Text style={{ fontSize: 16, fontFamily: F.titulo, color: p === pestana ? C.barra : C.tenue }}>
                   {p}{p === 'Campaña' && c.pendientes.length ? ` (${c.pendientes.length})` : ''}
                 </Text>
               </Pressable>
@@ -81,7 +81,7 @@ function Principal() {
           </View>
         ) : null}
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </SafeAreaView></SafeAreaView>
   );
 }
 

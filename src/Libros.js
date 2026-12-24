@@ -40,7 +40,7 @@ export function Libros({ libros, pedir, alAviso, pestanas }) {
   return (
     <View style={{ flex: 1 }}>
       {pestanas}
-      <ScrollView contentContainerStyle={[e.hoja, { paddingTop: 6 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={e.hoja} keyboardShouldPersistTaps="handled">
         {paso ? <Seccion titulo="Leyendo" nota={paso}><Boton titulo="Detener" tipo="peligro" alTocar={() => { sigue.current = false; setPaso('Termino esta parte y paro…'); }} /></Seccion> : null}
 
         {libros.map((x) => {

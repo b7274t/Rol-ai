@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, View } from 'react-native';
 import { GLView } from 'expo-gl';
 import { crearOrbe, ANIMO } from './orbe-gl';
-import { C } from './tema';
+import { NOCHE } from './tema';
 
 export function Orbe({ lado, animo, nivel, dado }) {
   const [falla, setFalla] = useState(false);
@@ -21,7 +21,7 @@ export function Orbe({ lado, animo, nivel, dado }) {
 
   const empezar = (gl) => {
     try {
-      const cuadro = crearOrbe(gl, { fondo: C.fondo, chico });
+      const cuadro = crearOrbe(gl, { fondo: NOCHE.fondo, chico });
       let antes = 0;
       const paso = (ahora) => {
         if (!vivo.current) return;
@@ -43,6 +43,6 @@ export function Orbe({ lado, animo, nivel, dado }) {
     } catch (e) { console.warn('Orbe:', e.message); setFalla(true); }
   };
 
-  if (falla) return <View style={{ width: lado * 0.6, height: lado * 0.6, margin: lado * 0.2, borderRadius: lado, borderWidth: 2, borderColor: ANIMO[animo].color, backgroundColor: C.panel }} />;
+  if (falla) return <View style={{ width: lado * 0.6, height: lado * 0.6, margin: lado * 0.2, borderRadius: lado, borderWidth: 2, borderColor: ANIMO[animo].color, backgroundColor: NOCHE.fondo }} />;
   return <GLView key={chico ? 'chico' : 'grande'} style={{ width: lado, height: lado }} msaaSamples={0} onContextCreate={empezar} />;
 }
