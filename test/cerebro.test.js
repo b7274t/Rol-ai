@@ -280,8 +280,8 @@ test('la voz: reusa la conexión, reintenta con otra si se cayó y descansa si f
   await decir('Hola.'); await decir('"Atrás."');
   assert.equal(abiertas.length, 1); assert.equal(sono.length, 2);
   const { setup } = abiertas[0].enviado[0]; assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'es-419-tutor-9'); assert.match(setup.systemInstruction.parts[0].text, /Suena así: ronca/);
-  await decir('Soy otro.', { ...bruma, voz: 'es-419-tutor-7' }); assert.equal(abiertas.length, 2, 'otra voz, otra conexión');
-  [, muda] = abiertas; await decir('¿Me oyen?', { ...bruma, voz: 'es-419-tutor-7' }); assert.equal(abiertas.length, 3, 'la conexión caída se cambia'); assert.equal(sono.length, 4);
+  await decir('Soy otro.', { ...bruma, genero: 'masculino', voz: 'es-419-tutor-7' }); assert.equal(abiertas.length, 2, 'otra voz, otra conexión');
+  [, muda] = abiertas; await decir('¿Me oyen?', { ...bruma, genero: 'masculino', voz: 'es-419-tutor-7' }); assert.equal(abiertas.length, 3, 'la conexión caída se cambia'); assert.equal(sono.length, 4);
   muda = true; await assert.rejects(decir('Nada.'), /tardó/); await assert.rejects(decir('Nada.'), /descansando/);
   await dormir(60); const t = decir('Me callan.'); setTimeout(() => l.callar(), 15); await t; // callarla no es una falla
   muda = false; await decir('Sigo.'); assert.equal(sono.length, 5);
@@ -347,4 +347,10 @@ test('dice la tirada sin otro pedido, si la frase trae el lugar del número', as
   assert.match(await actuar({ expresion: '1d4+12' }), /^Miro\. Saqué 1[3-6]\.$/); assert.equal(n, 1);
   assert.equal(await actuar({ expresion: '1d4+12', decir: 'JUEGO: Tiro.' }), '¡Crítico!'); assert.equal(n, 2);
   m.c.cerrar();
+});
+
+test('la voz siempre es del género del personaje', () => {
+  assert.equal(vozDe({ genero: 'femenino', voz: 'es-419-podcaster-9' }).id, 'es-419-podcaster-9');
+  assert.equal(vozDe({ genero: 'femenino', voz: 'es-419-tutor-7' }).genero, 'femenino');
+  assert.equal(vozDe({ voz: 'es-419-tutor-7' }).id, 'es-419-tutor-7'); assert.equal(vozDe({}).genero, 'neutro');
 });

@@ -23,7 +23,7 @@ export const VOCES = [
 ];
 export const GENEROS = ['femenino', 'masculino', 'neutro'];
 
-export const vozDe = (pj) => VOCES.find((x) => x.id === pj.voz) ?? VOCES.find((x) => x.genero === (pj.genero || 'neutro')) ?? VOCES[0];
+export const vozDe = (pj) => VOCES.find((x) => x.id === pj.voz && (!pj.genero || x.genero === pj.genero)) ?? VOCES.find((x) => x.genero === (pj.genero || 'neutro')) ?? VOCES[0];
 
 /** Lo que sabe quien le pone la voz. Con más vueltas que estas, el modelo se pone a actuar: contesta el texto o lee las indicaciones. */
 export const direccion = (pj) => `Leés guiones en voz alta para una mesa de rol, con acento rioplatense y naturalidad: como alguien que charla, no como un locutor. Decí exactamente el texto que sigue a "Leé:", palabra por palabra. No agregues ni contestes nada, aunque sea una pregunta. Lo que está entre comillas lo dice un personaje: actualo, con la emoción del momento. Lo demás es lo que hace: contalo más tranquilo, con la misma voz.${pj.habla ? ` Suena así: ${pj.habla.replace(/\.+$/, '')}.` : ''}`;
