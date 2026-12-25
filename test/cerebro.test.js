@@ -356,7 +356,7 @@ test('un golpe no se descuenta dos veces', async () => {
   const m = await montar({ evaluar: () => ({}), texto: '' }), usar = (cantidad) => { const t = m.c.jugador.usar(m.est, 'cambiar_vida', { cantidad }); m.est.registro.push({ t: 0, quien: 'Sistema', texto: t, tipo: 'sistema' }); }, oye = (texto) => m.est.registro.push({ quien: 'Lucas', texto, tipo: 'mesa' });
   m.est.personaje.vida = { actual: 17, max: 17, temporales: 0 };
   oye('te muerde, son cinco de daño'); usar(-5); oye('Tormund, vas vos'); assert.throws(() => usar(-5), /ya está aplicado/); assert.equal(m.est.personaje.vida.actual, 12);
-  oye('otra te clava tres más'); usar(-3); m.est.registro.push({ quien: 'Sistema', texto: 'Curar: 1d8 [4] = 4', tipo: 'sistema' }); usar(4); assert.equal(m.est.personaje.vida.actual, 13);
+  oye('dieciocho'); assert.throws(() => usar(-5), /ya está aplicado/, 'otro número no habilita a repetir el golpe'); oye('otra te clava tres más'); usar(-3); m.est.registro.push({ quien: 'Sistema', texto: 'Curar: 1d8 [4] = 4', tipo: 'sistema' }); usar(4); assert.equal(m.est.personaje.vida.actual, 13);
   assert.equal(detectarComando('Glumas, es la primera, ¿qué haces', ['Bruma']), 'quizas');
   m.c.cerrar();
 });
@@ -393,6 +393,9 @@ test('la app compara con la armadura, descuenta el daño una vez y siempre conte
   guion.antes = undefined; m.est.personaje.rasgos = ['Furia']; const { actual } = m.est.personaje.vida; mesa.golpear('te hace ocho de daño', mesa.anotar('Lucas', 'te hace ocho de daño'), null); assert.equal(m.est.personaje.vida.actual, actual, 'con resistencia no lo resta sola'); usar('cambiar_vida', { cantidad: -4 });
   assert.equal(await oye('Ataco al que lastimó a Kaelen, saqué quince'), 0, 'es la jugada de otro');
   await oye('Tormund, el orco te ataca'); assert.equal(m.est.golpe, null); assert.equal(await oye('saqué diecisiete'), 0, 'el ataque a otro no es suyo');
+  mesa.golpear('Kaelen, te hacen dos de daño', mesa.anotar('Lucas', 'Kaelen, te hacen dos de daño'), 'mencion'); const { vida } = m.est.personaje; assert.throws(() => usar('cambiar_vida', { cantidad: 2 }), /Nadie te curó|ya está/, 'recibir daño no cura');
+  m.est.golpe = null; for (let i = 0; i < 10; i++) mesa.anotar('Ana', 'seguimos por el túnel'); assert.throws(() => usar('cambiar_vida', { cantidad: 2 }), /Nadie/);
+  mesa.anotar('Ana', 'te doy una poción, te curás tres'); const antes = vida.actual; usar('cambiar_vida', { cantidad: 3 }); assert.ok(vida.actual > antes, 'curarse sí se puede');
   m.c.cerrar();
 });
 

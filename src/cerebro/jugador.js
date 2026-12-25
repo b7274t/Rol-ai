@@ -122,17 +122,18 @@ export function inventaTirada(texto, registro) {
 
 const ACCION = /\b(ataco|les? (tiro|lanzo|disparo|pego|clavo)|lanzo (un|una|el|la|mi)|disparo|conjuro|llamarada|rayo de|proyectil)\b/;
 
-const CANTIDAD = new RegExp(`\\b(\\d+|${NUMEROS.join('|')}|mitad|todo|cur\\w+)\\b`);
-/** El golpe sigue a la vista un rato y los modelos lo descuentan otra vez: después del último cambio alguien tiene que haber dicho otra cantidad. */
-function yaAplicado({ registro }, cantidad) {
-  const i = registro.findLastIndex((r) => r.tipo === 'sistema' && r.texto.startsWith('Vida: ') && (r.mesa || r.t < Date.now() - 1000)); // dos golpes en la misma jugada, sí
-  return i >= 0 && !registro.slice(i + 1).some((r) => (r.tipo === 'mesa' && CANTIDAD.test(normalizar(r.texto))) || (cantidad > 0 && r.tipo === 'sistema' && /= \d+/.test(r.texto)));
-}
-
-/** El daño que recibe lo dice la mesa: vale lo que se dijo, su mitad, su doble o la suma de dos partes. */
-function loDijeron({ registro }, n) {
-  const l = registro.slice(-10).flatMap((r) => (r.tipo === 'mesa' ? cifras(r.texto).match(/\b\d+\b/g) : r.tipo === 'sistema' && r.texto.match(/(?<== )\d+/g)) || []).map(Number);
-  return l.some((x, i) => [x, x >> 1, x * 2].includes(n) || l.some((y, j) => j > i && x + y === n));
+/** Los modelos a veces mandan el daño en positivo, y se curaba: para subir la vida alguien tiene que haber hablado de curar o de corregir un golpe. */
+const CURA = /\b(cur\w+|recuper\w+|recobr\w+|san(a|as|ar|o|e|acion)|pocion\w*|regener\w+|descans\w+|vampir\w+|palabra de curacion|imposicion\w*|imponer|(no )?eran|en realidad|me equivoque|corrijo|devolve\w*)\b/;
+/**
+ * Lo que cambia la vida lo dice la mesa, y vale una vez: el número (o su mitad, su doble o la suma de dos partes) tiene que haberse dicho después
+ * del último cambio. El golpe sigue a la vista un rato y los modelos lo descontaban de nuevo. todo: mirar también lo de antes. tiradas: valen las de la app.
+ */
+function loDijeron({ registro }, cantidad, { todo, tiradas } = {}) {
+  const i = todo ? -1 : registro.findLastIndex((r) => r.tipo === 'sistema' && r.texto.startsWith('Vida: ') && (r.mesa || r.t < Date.now() - 1000)); // dos golpes en la misma jugada, sí
+  const n = Math.abs(cantidad), nuevas = registro.slice(Math.max(i + 1, registro.length - 10));
+  const l = nuevas.flatMap((r) => (r.tipo === 'mesa' ? cifras(r.texto).match(/\b\d+\b/g) : r.tipo === 'sistema' && tiradas && r.texto.match(/(?<== )\d+/g)) || []).map(Number);
+  return l.some((x, k) => [x, x >> 1, x * 2].includes(n) || l.some((y, m) => m > k && x + y === n))
+    || (cantidad > 0 && nuevas.some((r) => r.tipo === 'mesa' && /\b(tod[oa]|complet\w+|maximo|mitad|al tope)\b/.test(normalizar(r.texto))));
 }
 
 const NOTA = 'Decí este total en voz alta, tal cual: ya incluye el bono. En un ataque decí los dos, cuánto sacaste para pegar y cuánto daño hace. Si pega, si el enemigo cae, qué encontrás o qué pasa lo cuenta el DM: no lo inventes.';
@@ -255,8 +256,10 @@ export class Jugador {
         return `${salida} Con Escudo ya no te pega.`;
       }
       case 'cambiar_vida':
-        if (yaAplicado(c, d.cantidad)) throw new Error('Eso ya está aplicado: tu vida está al día.');
-        if (d.cantidad < 0 && !loDijeron(c, -d.cantidad)) throw new Error('Nadie dijo ese daño: lo tira el DM. Preguntale cuánto es.');
+        if (d.cantidad && !loDijeron(c, d.cantidad, { tiradas: d.cantidad > 0 || golpe })) {
+          throw new Error(loDijeron(c, d.cantidad, { todo: true }) ? 'Eso ya está aplicado: tu vida está al día.' : 'Nadie dijo ese número: el daño lo tira el DM. Preguntale cuánto es.');
+        }
+        if (d.cantidad > 0 && (golpe || !c.registro.slice(-10).some((r) => CURA.test(normalizar(r.texto))))) throw new Error('Nadie te curó. El daño ya está descontado: no lo devuelvas.');
         if (golpe && d.cantidad < 0) golpe.fase = 'danio'; // ya está: si repiten el número, no es otro golpe
         return cambiarVida(c, d.cantidad, d.temporales);
       case 'cambiar_objeto': return this.objeto(c, d);
