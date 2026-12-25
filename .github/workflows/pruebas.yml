@@ -30,7 +30,9 @@ jobs:
       - run: npm ci
       - run: python3 herramientas/sin-portal-gradle.py
       - name: Apuntar al Gemini de prueba
-        run: sed -i "s#https://generativelanguage.googleapis.com/v1beta#http://10.0.2.2:8080/v1beta#" src/cerebro/gemini.js
+        run: |
+          sed -i "s#https://generativelanguage.googleapis.com/v1beta#http://10.0.2.2:8080/v1beta#" src/cerebro/gemini.js
+          sed -i "s#wss://generativelanguage.googleapis.com#ws://10.0.2.2:8080#" src/cerebro/locutor.js
       - run: npx expo prebuild -p android --no-install
       - name: Permitir HTTP local
         run: |
@@ -55,8 +57,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: ./pruebas/emulador.sh
-      - name: Publicar capturas
+      - name: Resultado
         if: always()
+        run: cat salida/maestro.txt; grep ^voz salida/falso.txt; cat salida/parlante.txt; grep ReactNativeJS salida/logcat.txt | tail -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulador, path: salida }
+      - name: Publicar capturas
+        if: always() && github.ref == 'refs/heads/pruebas'
         run: |
           cd salida && git init -q -b resultados && git add -A
           git -c user.name=pruebas -c user.email=pruebas@users.noreply.github.com commit -qm "Resultados ${{ github.run_number }}"

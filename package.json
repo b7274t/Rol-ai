@@ -4,6 +4,7 @@
   "main": "index.js",
   "dependencies": {
     "@expo-google-fonts/chakra-petch": "^0.4.1",
+    "@expo-google-fonts/montserrat": "^0.4.2",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.5",
     "expo-build-properties": "~58.0.12",
@@ -24,7 +25,8 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "simular": "NODE_USE_ENV_PROXY=1 node --no-warnings pruebas/simulador/simular.mjs"
   },
   "private": true
 }
