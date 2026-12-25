@@ -386,7 +386,7 @@ test('la app compara con la armadura, descuenta el daño una vez y siempre conte
   assert.equal(await oye('siete'), 1); assert.equal(m.est.personaje.vida.actual, 10); assert.match(pedido(), /Recibiste 7/); assert.throws(() => usar('cambiar_vida', { cantidad: -7 }), /ya está aplicado/);
   await oye('el orco te ataca, doce'); assert.equal(sistema(), 'Ataque de 12 contra CA 13: no te pega.'); assert.throws(() => usar('lanzar_hechizo', { nombre: 'Escudo' }), /Ahora no lo uses/);
   mesa.golpear('dieciséis te pega', {}, null); assert.match(usar('lanzar_hechizo', { nombre: 'Escudo' }), /CA 18.*ya no te pega/); await oye('siete de daño'); assert.equal(m.est.personaje.vida.actual, 10, 'lo frenó: no hay daño'); mesa.golpear('Kaelen, vas vos', {}, 'turno'); assert.equal(caActual(m.est), 13);
-  assert.match(usar('lanzar_hechizo', { nombre: 'Manos ardientes' }), /Lanzás/); assert.ok(usar('tirar_dado', { expresion: '3d6', motivo: 'Daño de Manos ardientes' }));
+  assert.match(usar('lanzar_hechizo', { nombre: 'Manos ardientes' }), /Lanzás/); const nota = (n, otras = []) => jugador.nota('lanzar_hechizo', { nombre: n }, 'Lanzás algo.', otras); assert.match(nota('manos ardientes'), /lleva dados/); assert.equal(nota('Luz'), undefined); assert.equal(nota('Manos ardientes', [{ name: 'tirar_dado' }]), undefined, 'si ya lo tiró, no se lo pide'); assert.ok(usar('tirar_dado', { expresion: '3d6', motivo: 'Daño de Manos ardientes' }));
   m.est.golpe = null; assert.equal(await oye('la araña te muerde', 200), 1, 'si el DM no dice el daño, lo pregunta');
   guion.antes = () => ({ ok: false, status: 500, json: async () => ({ error: { message: 'x' } }) }); mesa.golpear('Kaelen, el orco te ataca, veinte', {}, 'mencion'); mesa.nuevos = [mesa.anotar('Lucas', 'x')]; await mesa.pensar(); assert.match(m.dichos.at(-1), /Me pega/, 'aunque Gemini falle');
   guion.antes = undefined; m.est.personaje.rasgos = ['Furia']; const { actual } = m.est.personaje.vida; mesa.golpear('te hace ocho de daño', mesa.anotar('Lucas', 'te hace ocho de daño'), null); assert.equal(m.est.personaje.vida.actual, actual, 'con resistencia no lo resta sola'); usar('cambiar_vida', { cantidad: -4 });
@@ -404,13 +404,13 @@ test('la voz siempre es del género del personaje', () => {
 test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', async () => {
   const S = (d) => ({ serverContent: d }), di = (t) => [S({ outputTranscription: { text: t } }), S({ modelTurn: { parts: [{ inlineData: { data: 'AAAA' } }] } })], FIN = S({ turnComplete: true });
   const usa = (name, args = {}) => [{ toolCall: { functionCalls: [{ id: 'f1', name, args }] } }, FIN];
-  let guion, abiertas = 0; const escenas = [], respuestas = [];
+  let guion, abiertas = 0, envios = 0; const escenas = [], respuestas = [];
   const abrir = () => {
     abiertas += 1;
     const ws = { close() { setTimeout(() => ws.onclose({ code: 1000 })); }, send(t) {
       const d = JSON.parse(t), dar = (l) => l.forEach((x, i) => setTimeout(() => ws.onmessage({ data: JSON.stringify(x) }), 4 * i));
       if (d.setup) { assert.ok(!t.includes('HAGO') && !t.includes('{total}') && !t.includes('armar_personaje')); return dar([{ setupComplete: {} }]); }
-      if (d.toolResponse) { respuestas.push(d.toolResponse.functionResponses[0]); return dar(guion.luego); }
+      if (d.toolResponse) { respuestas.push(...d.toolResponse.functionResponses); envios += 1; return dar(guion.luego); }
       escenas.push(d.clientContent.turns[0].parts[0].text); return dar(guion.va);
     } };
     setTimeout(() => ws.onopen()); return ws;
@@ -421,7 +421,7 @@ test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', asy
 
   await m.c.pedir('hablando'); await dormir(20); assert.equal(abiertas, 1, 'se conecta mientras todavía hablan');
   const [d] = await decir('Kaelen, tirame percepción', { va: usa('tirar_dado', { expresion: '1d4+4', motivo: 'Percepción' }), luego: [...di('*Saqué* cinco'), ...di(' en percepción.'), FIN] });
-  assert.equal(abiertas, 1); assert.match(respuestas[0].response.result, /= [5-8]$/); assert.equal(respuestas[0].id, 'f1');
+  assert.equal(abiertas, 1); assert.match(respuestas[0].response.result, /^Percepción = [5-8]$/, 'le llega el total, no cada dado'); assert.equal(respuestas[0].id, 'f1');
   const sono = []; await d.sonar((x) => sono.push(x)); assert.equal(sono.length, 2); assert.equal(ultimo(), 'Saqué cinco en percepción.', 'el texto se completa mientras habla');
   assert.match(escenas[0], /tirame percepción/); assert.equal(m.pedidos.length, 0, 'sin gastar los otros modelos');
 
@@ -435,6 +435,7 @@ test('en vivo: piensa y habla a la vez, y si no puede contesta por escrito', asy
   await decir('Kaelen, tapate', { va: [...di('Me cubro con'), ...usa('recordar', { hecho: 'y' })], luego: [...di('la capa.'), FIN] }); assert.equal(ultimo(), 'Me cubro con la capa.', 'pero no corta una frase por la mitad');
   const dado = usa('tirar_dado', { expresion: '1d20', motivo: 'Ataque' })[0], tiradas = () => m.est.registro.filter((r) => /^Ataque: /.test(r.texto)).length;
   await decir('Kaelen, pegale', { va: [dado, dado, FIN], luego: [...di('Le pego.'), FIN] }); assert.equal(tiradas(), 1, 'si pide dos veces lo mismo, vale una');
+  const van2 = envios; await decir('Kaelen, atacalo', { va: [dado, usa('tirar_dado', { expresion: '1d6', motivo: 'Daño' })[0], FIN], luego: [...di('Listo.'), FIN] }); assert.equal(envios, van2 + 1, 'contesta juntas las tiradas de una jugada: si no, habla sin leer la segunda');
   const largo = 'Uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciséis diecisiete dieciocho diecinueve veinte.';
   await decir('Kaelen, contá', { va: [...di(largo), ...di(' Y sigo de largo.'), FIN] }); assert.equal(ultimo(), largo, 'no monologa');
   const [corte] = await decir('Kaelen, hablame', { va: di('Empiezo y no termino') }, 30); assert.ok(m.c.mesa.ocupado); corte.callar(); await dormir(5); assert.ok(!m.c.mesa.ocupado, 'si la cortan, la mesa sigue');

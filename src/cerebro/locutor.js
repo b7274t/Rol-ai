@@ -111,7 +111,7 @@ export class Vivo extends Locutor {
     const inicio = Date.now(), apuntar = (t) => this.apuntar(`en vivo ${t} ${Date.now() - inicio} ms`);
     try {
       const r = await new Promise((ok, mal) => {
-        const trozos = []; let reloj, acabar, listo = false, empezo = false, pendiente = false, oir = (x) => trozos.push(x);
+        const trozos = []; let reloj, acabar, listo = false, empezo = false, pedidas = [], oir = (x) => trozos.push(x);
         const dicho = { texto: '', alTexto() {}, fin: new Promise((f) => { acabar = f; }), sonar(f) { trozos.splice(0).forEach(f); oir = f; return dicho.fin; }, callar: () => fin() };
         const fin = (error) => {
           clearTimeout(reloj); listo = true;
@@ -134,15 +134,17 @@ export class Vivo extends Locutor {
             if (empezo || 'pasar'.startsWith(normalizar(dicho.texto))) return; // todavía puede ser que no quiera hablar
             empezo = true; apuntar('primer sonido'); ok(dicho);
           },
-          usar: async (llamadas) => {
-            clearTimeout(reloj); pendiente = true;
-            const functionResponses = await usar(llamadas, dicho.texto);
+          usar: (llamadas) => { pedidas.push(...llamadas); vigilar(); },
+          // Pedir herramientas también cierra un turno. Recién ahí se contestan, todas juntas: con la primera respuesta se pone a hablar y no lee las demás.
+          completo: async () => {
+            if (!pedidas.length) { fin(); return; }
+            clearTimeout(reloj);
+            const functionResponses = await usar(pedidas.splice(0), dicho.texto);
             if (this.actual !== yo) return;
             if (!functionResponses) { yo.paso = true; fin(); return; }
             dicho.texto &&= `${dicho.texto} `; // lo que sigue es otra frase
             this.ws.send(JSON.stringify({ toolResponse: { functionResponses } })); vigilar();
           },
-          completo: () => { if (pendiente) pendiente = false; else fin(); }, // pedir una herramienta también cierra un turno
         };
         vigilar();
         this.preparar(papel).then(() => {

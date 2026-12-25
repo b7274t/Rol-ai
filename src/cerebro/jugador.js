@@ -135,8 +135,10 @@ function loDijeron({ registro }, n) {
   return l.some((x, i) => [x, x >> 1, x * 2].includes(n) || l.some((y, j) => j > i && x + y === n));
 }
 
-const NOTA = 'Decí este total en voz alta, tal cual: ya incluye el bono. Qué encontrás o qué pasa lo cuenta el DM: no lo inventes.';
-const notaDe = (nombre, salida) => (nombre === 'tirar_dado' ? NOTA : salida.endsWith('ya no te pega.') ? `Decí claro, en una oración, que usás Escudo, que tu armadura sube a ${salida.match(/CA (\d+)/)[1]} y que por eso no te pega.` : undefined);
+const NOTA = 'Decí este total en voz alta, tal cual: ya incluye el bono. En un ataque decí los dos, cuánto sacaste para pegar y cuánto daño hace. Si pega, si el enemigo cae, qué encontrás o qué pasa lo cuenta el DM: no lo inventes.';
+/** Si ve cada dado, a veces los suma de nuevo y mal: en vivo le llega solo el total. */
+const soloTotal = (salida) => salida.replace(/: [^:]*(= -?\d+)/, ' $1');
+const DADOS = 'Este conjuro lleva dados: si ahora hace daño, cura o duerme, tirá con tirar_dado antes de decir nada y después decí el total.';
 const nombreDe = (c) => c.personaje.nombre || 'el personaje';
 
 /** Con qué cuenta el personaje, a mano: con la ficha sola, los modelos chicos se olvidan de lo que saben hacer. */
@@ -245,7 +247,7 @@ export class Jugador {
       case 'lanzar_hechizo': {
         const n = normalizar(d.nombre), charla = normalizar(c.registro.slice(-4).map((r) => r.texto).join(' '));
         if (n === 'escudo' && !(golpe && pegan(c, golpe).length && pegan(c, golpe).every((x) => x < caActual(c) + 5)) && !charla.includes('proyectil')) throw new Error('Escudo solo sirve cuando un ataque te pega por menos de 5. Ahora no lo uses.');
-        if (golpe && !/reacci/i.test(this.cat.conjuros.find((x) => normalizar(x.nombre) === n)?.tiempo)) throw new Error('No es tu turno: ahora solo podés usar una reacción.');
+        if (golpe && !/reacci/i.test(this.conjuro(n)?.tiempo)) throw new Error('No es tu turno: ahora solo podés usar una reacción.');
         const salida = lanzarHechizo(c, d.nombre, d.nivel_espacio, d.ritual);
         if (n !== 'escudo' || !golpe) return salida;
         golpe.fase = 'falla';
@@ -265,6 +267,16 @@ export class Jugador {
       case 'editar_ficha': return `Ficha actualizada: ${actualizarFicha(c, d).join(', ')}.`;
       default: throw new Error(`No existe la herramienta ${nombre}`);
     }
+  }
+
+  conjuro(nombre) { return this.cat.conjuros.find((x) => normalizar(x.nombre) === normalizar(nombre)); }
+
+  /** Lo que la IA tiene que hacer con el resultado de una herramienta, si se le suele olvidar. */
+  nota(nombre, d, salida, llamadas) {
+    if (nombre === 'tirar_dado') return NOTA;
+    if (nombre !== 'lanzar_hechizo') return undefined;
+    if (salida.endsWith('ya no te pega.')) return `Decí claro, en una oración, que usás Escudo, que tu armadura sube a ${salida.match(/CA (\d+)/)[1]} y que por eso no te pega.`;
+    return !llamadas.some((l) => l.name === 'tirar_dado') && /\dd\d/.test(this.conjuro(d.nombre)?.texto) ? DADOS : undefined;
   }
 
   /** Con el creador, los objetos se reconocen y cambian la CA y los ataques. */
@@ -316,10 +328,11 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
             const salida = this.usar(c, l.name, l.args ?? {});
             alUsar?.(l.name, salida);
             // Un 20 o un 1 natural, o un dado físico, no terminan en "= número": ahí que lo cuente sabiendo qué salió.
+            const nota = this.nota(l.name, l.args, salida, r.llamadas);
             const { decir } = l.args ?? {}, total = salida.match(/= (-?\d+)$/)?.[1];
-            if (l.name === 'consultar' || (l.name === 'tirar_dado' && !(total && decir?.includes('{total}')))) alcanza = false;
+            if (l.name === 'consultar' || nota === DADOS || (l.name === 'tirar_dado' && !(total && decir?.includes('{total}')))) alcanza = false;
             else if (decir) frases.push(decir.replaceAll('{total}', total));
-            response = { result: salida, ...(notaDe(l.name, salida) && { nota: notaDe(l.name, salida) }) };
+            response = { result: salida, ...(nota && { nota }) };
           } catch (e) { response = { error: e.message }; alcanza = false; }
           hechos.push(`${l.name}: ${response.result ?? `no se pudo, ${response.error}`}`);
           return { functionResponse: { ...(l.id && { id: l.id }), name: l.name, response } };
@@ -338,14 +351,14 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
     const dicho = await this.vivo.actuar({ ...this.papel(c), escena, usar: async (llamadas, dijo) => {
       if (llamadas.some((l) => l.name === 'pasar') || !(await toca())) return null; // antes de tirar o gastar nada
       const r = llamadas.map(({ id, name, args }) => {
-        const igual = `${name} ${JSON.stringify(args)}`;
+        const igual = name === 'tirar_dado' ? normalizar(`${args?.expresion} ${args?.motivo}`) : `${name} ${JSON.stringify(args)}`;
         if (previas.has(igual)) return { id, name, response: previas.get(igual) }; // a veces pide dos veces lo mismo: vale la primera
         let response; // un error se le devuelve a la IA para que corrija
-        try { const salida = this.usar(c, name, args ?? {}); alUsar(name, salida); response = { result: salida, ...(notaDe(name, salida) && { nota: notaDe(name, salida) }), ...(dijo && { ya_dijiste: `"${dijo}" No lo repitas: seguí desde ahí.` }) }; } catch (e) { response = { error: e.message }; }
+        try { const salida = this.usar(c, name, args ?? {}); alUsar(name, salida); const nota = this.nota(name, args, salida, llamadas); response = { result: name === 'tirar_dado' ? soloTotal(salida) : salida, ...(nota && { nota }), ...(dijo && { ya_dijiste: `"${dijo}" No lo repitas: seguí desde ahí.` }) }; } catch (e) { response = { error: e.message }; }
         hechos.push(`${name}: ${response.result ?? `no se pudo, ${response.error}`}`); previas.set(igual, response);
         return { id, name, response };
       });
-      return /[.!?…]\W*$/.test(dijo) && !llamadas.some((l) => ['tirar_dado', 'consultar'].includes(l.name)) ? null : r; // si ya terminó de contar lo que hacía, no queda nada por decir
+      return /[.!?…]\W*$/.test(dijo) && !llamadas.some((l) => ['tirar_dado', 'consultar'].includes(l.name)) && !r.some((x) => x.response.nota === DADOS) ? null : r; // si ya terminó de contar lo que hacía, no queda nada por decir
     } });
     if (dicho && !(await toca())) { dicho.callar(); return null; }
     return dicho;
