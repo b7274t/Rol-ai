@@ -8,6 +8,7 @@ const DECENA = new RegExp(`\\b(${DECENAS.join('|')})(?: y (${NUMEROS.slice(1, 10
 /** "treinta y cinco de daño" → "35 de dano". Deja "uno", que casi siempre es "uno te ataca", y suma "trece más cuatro". */
 export const cifras = (texto) => normalizar(texto)
   .replace(DECENA, (_, d, u) => 30 + 10 * DECENAS.indexOf(d) + Math.max(0, NUMEROS.indexOf(u))).replace(SUELTO, (x) => NUMEROS.indexOf(x)).replace(/\b(?:un|uno)(?= (?:punto|de dano|natural))/g, '1')
+  .replace(/\b(\d+) del? (?:anos?|animo|danos)\b/g, '$1 de dano').replace(/\bteataca/g, 'te ataca') // el micrófono oye "cinco del año"
   .replace(/\b(\d+) mas (\d+)\b(?: (?:son |es |da |total |igual )?(\d+)\b)?/g, (_, a, b, c) => (c && +c !== +a + +b ? `${+a + +b} ${c}` : +a + +b));
 
 const NN = '(\\d{1,3}(?: (?:y )?\\d{1,3})*)(?! (?!mas)\\w+s\\b)'; // "diecisiete y doce", pero no "dos espadas"
@@ -15,7 +16,7 @@ const ARMA = '(?:flecha\\w*|golpe\\w*|tajo|hachazo|lanza|lanzazo|piedra\\w*|zarp
 const INTENTO = new RegExp(`\\bte (?:ataca\\w*|ataco|dispar\\w+|embist\\w+)\\b|\\b(?:atacarte|dispararte|golpearte|pegarte)\\b|\\bte (?:tira\\w*|tiro|lanza\\w*|lanzo) (?:un|una|el|la|con) ${ARMA}\\b|\\bte (?:tira|tiran|lanza|lanzan|abalanza|viene|vienen|echa)\\w* encima\\b`);
 const GOLPE = /\bte (?:pega|pegan|pego|pegaron|golpea|golpean|golpeo|golpearon|muerde|muerden|mordio|impacta|impactan|impacto|hiere|aplasta|patea|rasguña|araña|apuñala|clava (?:el|la|los|las|sus|un|una)(?! mirada| vista| ojos))\b(?! (?:un |una )?(?:grito|susto|abrazo|mirada|vistazo))/;
 const TERCERO = new RegExp(`\\b(?:ataca\\w*|ataco|pega|pegan|pego|golpe[ao]\\w*|muerde\\w*|mordio|dispara\\w*|embiste\\w*|apuñala\\w*|impact\\w+|(?:tira|lanza)\\w* (?:un|una|el|la) ${ARMA})\\b(?! (?:un |una )?(?:grito|susto|abrazo|mirada|vistazo))`);
-const TE_DA = '(?:pega|pego|da|golpea|impacta|alcanza|acierta|entra|toca|llega)', TU_CA = '(?:tu |la |su |mi )?(?:armadura|ca|c a|clase de armadura)';
+const TE_DA = '(?:pega|pego|da|golpea|impacta|alcanza|acierta|entra|toca|llega)', TU_CA = '(?:tu |la |su |mi )?(?:armadura|ca|c a|sea|cea|ce a|se a|clase de armadura)';
 const TOTAL = new RegExp(`\\b${NN} (?:si |no |apenas |tambien )?te ${TE_DA}\\b|\\bte ${TE_DA} (?:con |el |un )*${NN}|\\b${NN} (?:contra|a|para|en|supera|pasa|iguala) ${TU_CA}\\b|\\b(?:contra|supera|pasa|iguala) ${TU_CA} (?:con |un |el )*${NN}`, 'g');
 const ANUNCIA = new RegExp(`\\b(?:saque|saco|saca|dio|da|sale|salio|con|total|tiro|tire|tengo|fue|es|ataque(?: de| es de)?)(?: un| una| el)? ${NN}|\\b${NN} (?:natural|de ataque|al ataque|para (?:pegar|golpear|impactar)|(?:le )?(?:pega|impacta|golpea|entra|acierta))\\b`, 'g');
 const SOLO = new RegExp(`^(?:(?:uh|eh|ah|uy|a ver|bueno|che|y|son|fueron|es|un|dale|ok|si|creo que|el otro|la otra) )*${NN}(?: puntos)?$`, 'g'), AL_FINAL = new RegExp(`(?<!\\b(?:los|las|son|atacan|otros|unos|de)) ${NN}$`, 'g');
