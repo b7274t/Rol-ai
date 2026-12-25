@@ -138,6 +138,7 @@ function loDijeron({ registro }, n) {
 const NOTA = 'Decí este total en voz alta, tal cual: ya incluye el bono. En un ataque decí los dos, cuánto sacaste para pegar y cuánto daño hace. Si pega, si el enemigo cae, qué encontrás o qué pasa lo cuenta el DM: no lo inventes.';
 /** Si ve cada dado, a veces los suma de nuevo y mal: en vivo le llega solo el total. */
 const soloTotal = (salida) => salida.replace(/: [^:]*(= -?\d+)/, ' $1');
+const SIN_TURNO = ' Si están en combate y no te dieron el turno, podés hablar, pero no ataques ni lances nada.';
 const DADOS = 'Este conjuro lleva dados: si ahora hace daño, cura o duerme, tirá con tirar_dado antes de decir nada y después decí el total.';
 const nombreDe = (c) => c.personaje.nombre || 'el personaje';
 
@@ -256,6 +257,7 @@ export class Jugador {
       case 'cambiar_vida':
         if (yaAplicado(c, d.cantidad)) throw new Error('Eso ya está aplicado: tu vida está al día.');
         if (d.cantidad < 0 && !loDijeron(c, -d.cantidad)) throw new Error('Nadie dijo ese daño: lo tira el DM. Preguntale cuánto es.');
+        if (golpe && d.cantidad < 0) golpe.fase = 'danio'; // ya está: si repiten el número, no es otro golpe
         return cambiarVida(c, d.cantidad, d.temporales);
       case 'cambiar_objeto': return this.objeto(c, d);
       case 'usar_recurso': return usarRecurso(c, d.nombre, d.cantidad);
@@ -372,9 +374,9 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
     const repetidos = companeros(c).filter((x) => suyas.filter((r) => r.texto.includes(x)).length >= 2);
     let pedido = (golpe && !golpe.dudoso ? hechosDelGolpe(c, golpe) : {
       directo: `Te acaban de dar la palabra. Actuá o respondé ahora: si es tu turno o preguntan qué hacés, hacé algo concreto.${nuevo ? '' : ' Nadie dijo nada nuevo: no lo comentes. Seguí la escena con algo concreto de tu personaje, una idea para el grupo o una pregunta al DM.'}`,
-      quizas: `Puede que te toque: hablaste hace poco, preguntaron algo o le hablan a todo el grupo. Si te hablan, te contestan, te preguntan o pasa algo que tu personaje no dejaría pasar, reaccioná ahora${c.iniciativa ? '' : ', pero solo si te hablan a vos'}. Usá pasar si le hablan a otro, si es el turno o la tirada de otro, si es charla ajena al juego, si alguien quedó a mitad de una frase o si eso ya lo contestaste.`,
+      quizas: `Puede que te toque: hablaste hace poco, preguntaron algo o le hablan a todo el grupo. Si te hablan, te contestan, te preguntan o pasa algo que tu personaje no dejaría pasar, reaccioná ahora${c.iniciativa ? '' : ', pero solo si te hablan a vos'}. Usá pasar si le hablan a otro, si es el turno o la tirada de otro, si es charla ajena al juego, si alguien quedó a mitad de una frase o si eso ya lo contestaste.${SIN_TURNO}`,
       mencion: 'Te hablan a vos, aunque tu nombre haya llegado mal escrito o no lo hayan dicho. Contestá o hacé lo que te piden, ahora. Solo si hablaban de vos con otro y no esperan nada tuyo, usá pasar.',
-      propia: 'Nadie te llamó: hablás porque tu personaje tiene motivo. Reaccioná a lo que acaba de pasar con una decisión, una acción o una opinión. Si al pensarlo no hay nada que valga la pena, usá pasar.',
+      propia: 'Nadie te llamó: hablás porque tu personaje tiene motivo. Reaccioná a lo que acaba de pasar con una decisión, una acción o una opinión. Si al pensarlo no hay nada que valga la pena, usá pasar.' + SIN_TURNO,
       hueco: 'La mesa se quedó callada y te toca moverla a vos. Hacé algo por tu cuenta, sin comentar el silencio: avanzá hacia lo que tu personaje busca, explorá un detalle de la escena, proponé el próximo paso o sacale charla a un compañero. Si están en una pausa ajena al juego, usá pasar.',
     }[modo] + (golpe ? `\n${hechosDelGolpe(c, golpe)}` : '')) + (suyas.length ? `\nLo último que dijiste fue: ${suyas.map((r) => `"${r.texto}"`).join(' ')} Ahora empezá de otra manera, con otra idea, y no repitas lo que ya pediste.${repetidos.length ? ` No nombres a ${repetidos.join(' ni a ')}.` : ''}` : '')
       + (propio(c.personaje) && (!golpe || golpe.turno) && `\nTenés ${propio(c.personaje)}. Si hace falta algo que podés hacer vos, hacelo vos en vez de pedírselo a otro.`);

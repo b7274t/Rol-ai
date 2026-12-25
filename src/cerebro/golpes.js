@@ -47,6 +47,7 @@ export function leerGolpe(texto, { nombres, otros = [], golpe, ajeno }) {
 
   t = t.split(' ').filter((p) => !nombraAlPersonaje(p, nombres)).join(' ').replace(/ ?\b(?:que haces|que vas a hacer)\b/g, ''); // "Bruma, diecisiete, ¿qué hacés?" es solo un número
   const suyo = !NO_LE_DUELE.test(t) && (va || espera || /\b(?:te|recib\w+|sufr\w+|perdes|pierdes)\b/.test(t) || aLaVictima);
+  if (pego) t = t.replace(/\bson (\d{1,3})(?: de)?$/, 'son $1 de dano'); // el micrófono cortó la frase antes de "daño"
   let danio = suyo ? [...t.matchAll(DANIO)].map((m) => Number(m[1] ?? m[2])) : [];
   if (danio.length) t = t.replace(DANIO, '#');
   const otro = OTRO.test(t), dichos = () => [ANUNCIA, SOLO, ...(va ? [AL_FINAL] : [])].map((re) => numeros(t, re)).find((l) => l.length) ?? [];
