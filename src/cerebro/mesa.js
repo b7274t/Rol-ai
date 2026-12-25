@@ -1,5 +1,7 @@
 // Una mesa por campaña: escucha, decide cuándo hablar y mantiene la memoria.
-import { cantaTirada, companeros, detectarComando, normalizar, turnoDeOtro } from './comandos.js';
+import { cantaTirada, companeros, detectarComando, normalizar, preguntaQueHace, turnoDeOtro } from './comandos.js';
+import { cambiarVida, caActual } from './ficha.js';
+import { fraseDelGolpe, golpeDe, leerGolpe, pegan, resiste } from './golpes.js';
 
 const LARGO_MAX = 160, CONSERVAR = 70;
 
@@ -14,9 +16,10 @@ export class Mesa {
   /**
    * espera: silencio que deja antes de pensar si interviene; esperaDirecta: si le hablan. tope y topeDirecto: lo más que
    * espera si nadie se calla. hueco: silencio de la mesa que lo impulsa a hacer algo por su cuenta. silencio: pausa que espera para no pisar a nadie.
+   * esperaGolpe: lo que le deja al DM para tirar el ataque antes de preguntarle.
    */
-  constructor({ campana, almacen, jugador, emitir, espera = 1200, esperaDirecta = 150, tope = 12000, topeDirecto = 3000, entreEvaluaciones = 6000, hueco = 12000, silencio = 700, reintento = 2500 }) {
-    Object.assign(this, { c: campana, almacen, jugador, emitir, espera, esperaDirecta, tope, topeDirecto, entreEvaluaciones, hueco, silencio, reintento });
+  constructor({ campana, almacen, jugador, emitir, espera = 1200, esperaDirecta = 150, tope = 12000, topeDirecto = 3000, entreEvaluaciones = 6000, hueco = 12000, silencio = 700, reintento = 2500, esperaGolpe = 6000 }) {
+    Object.assign(this, { c: campana, almacen, jugador, emitir, espera, esperaDirecta, tope, topeDirecto, entreEvaluaciones, hueco, silencio, reintento, esperaGolpe });
     this.nuevos = [];
     this.directo = false; // le dieron la palabra
     this.mencionado = false; // dijeron su nombre
@@ -66,6 +69,7 @@ export class Mesa {
       texto = previo.texto = `${previo.texto} ${texto}`;
       if (!this.nuevos.includes(previo)) this.nuevos.push(previo);
     } else this.nuevos.push(this.anotar(quien, texto));
+    const linea = this.c.registro.at(-1);
 
     const comando = detectarComando(texto, this.nombres);
     if (comando === 'pausa') {
@@ -79,8 +83,9 @@ export class Mesa {
     if (comando === 'seguir') this.c.pausado = false;
     if (comando === 'turno') { this.c.pausado = false; this.directo = true; }
     if (comando === 'mencion') this.mencionado = true;
+    const golpe = this.golpear(texto, linea, comando);
     // Es el turno de otro: lo escucha sin gastar un pedido, y lo que sigue ya no es respuesta a lo suyo.
-    if (!comando && (turnoDeOtro(texto, this.nombres, companeros(this.c)) || cantaTirada(texto, this.nombres))) {
+    if (!comando && !golpe && (turnoDeOtro(texto, this.nombres, companeros(this.c)) || (companeros(this.c).length && cantaTirada(texto, this.nombres)))) {
       this.ajeno = Date.now();
       this.nuevos.pop();
       this.publicar();
@@ -93,17 +98,53 @@ export class Mesa {
     this.vigilarHueco();
   }
 
-  darTurno() { this.c.pausado = false; this.directo = true; this.publicar(); this.programar(0); }
+  /** Si atacan al personaje, saca la cuenta contra su armadura y le resta el daño que dijo el DM. Devuelve si era contra él. */
+  golpear(texto, linea, comando) {
+    const { c } = this, previo = golpeDe(c), turno = comando === 'turno' || (preguntaQueHace(texto) && !turnoDeOtro(texto, this.nombres, companeros(c)));
+    if (['turno', 'mencion'].includes(comando)) this.ajeno = 0;
+    if (turno) c.personaje.escudoDesde = 0; // Escudo dura hasta su próximo turno
+    const g = c.personaje.nombre && leerGolpe(texto, { nombres: this.nombres, otros: companeros(c), golpe: previo, ajeno: this.ajeno > this.ultimaVoz && Date.now() - this.ajeno < 40000 });
+    if (g && g.para === 'otro') {
+      this.ajeno = Date.now(); c.golpe = null;
+      if (g.deElla && comando === 'mencion' && /\b(ataco|disparo|pego)\b/.test(normalizar(texto))) this.mencionado = false; // "ataco a la que mordió a Bruma": no le hablan
+      return false;
+    }
+    if (!g) {
+      if (turno && previo) { if (previo.contestado) c.golpe = null; else previo.turno = true; }
+      return false;
+    }
+    const dudoso = g.para === 'quizas';
+    if (g.repite && previo.contestado && previo.fase === 'pega' && !texto.includes('?')) { this.nuevos.pop(); return true; } // ya preguntó cuánto daño: que lo tire
+    if (g.danio && !dudoso) {
+      // El resto de una frase ya descontada llega con la frase entera: no se descuenta otra vez.
+      if (linea.danio) return false;
+      linea.danio = g.danio;
+      if (resiste(c.personaje, texto)) g.fase = 'resta';
+      if (g.fase === 'danio') Object.assign(this.anotar('Sistema', g.salida = cambiarVida(c, -g.danio), 'sistema'), { mesa: true });
+    }
+    c.golpe = { t: Date.now(), totales: g.totales ?? [], danio: g.danio, salida: g.salida, critico: g.critico, fase: g.fase, dudoso, turno };
+    if (g.fase === 'total') {
+      const si = pegan(c, c.golpe);
+      c.golpe.fase = si.length ? 'pega' : 'falla';
+      if (!dudoso && !g.repite) for (const n of g.totales) this.anotar('Sistema', `Ataque de ${n} contra CA ${caActual(c)}: ${si.includes(n) ? 'te pega' : 'no te pega'}.`, 'sistema');
+    }
+    if (dudoso) this.urgente = true; else this.mencionado = true;
+    return true;
+  }
+
+  darTurno() { const g = golpeDe(this.c); if (g) g.turno = true; this.c.pausado = false; this.directo = true; this.publicar(); this.programar(0); }
 
   cancelar() { clearTimeout(this.temporizador); clearTimeout(this.reloj); this.temporizador = null; }
 
   programar(ms) {
-    const ahora = Date.now(), llamado = this.directo || this.mencionado;
-    ms ??= llamado ? this.esperaDirecta : this.urgente ? this.esperaDirecta * 2 : this.espera;
+    const ahora = Date.now(), llamado = this.directo || this.mencionado, g = golpeDe(this.c);
+    // Anunciaron el ataque pero falta el total, o le pegaron y falta el daño: el DM está por decirlo.
+    const falta = g && !g.contestado && !g.turno && !this.directo && (g.fase === 'ataque' ? 1 : g.fase === 'pega' && !g.totales.length && 0.4);
+    ms ??= falta ? this.esperaGolpe * falta : llamado ? this.esperaDirecta : this.urgente ? this.esperaDirecta * 2 : this.espera;
     // Espacia las evaluaciones espontáneas para cuidar el cupo gratuito.
-    if (!llamado && !this.urgente) ms = Math.max(ms, this.ultimaEvaluacion + this.entreEvaluaciones - ahora);
+    if (!llamado && !this.urgente && !falta) ms = Math.max(ms, this.ultimaEvaluacion + this.entreEvaluaciones - ahora);
     // Si nadie para de hablar, no espera para siempre.
-    if (this.desde) ms = Math.min(ms, Math.max(0, this.desde + (llamado ? this.topeDirecto : this.tope) - ahora));
+    if (this.desde && !falta) ms = Math.min(ms, Math.max(0, this.desde + (llamado ? this.topeDirecto : this.tope) - ahora));
     clearTimeout(this.temporizador);
     this.temporizador = setTimeout(() => {
       this.temporizador = null;
@@ -192,7 +233,7 @@ export class Mesa {
   /** modo: 'directo' (le dieron la palabra), 'mencion' (le hablan), 'quizas' (puede ser para él), 'propia' (tiene un motivo) o 'hueco' (la mesa se calló). */
   async hablar(modo, nuevos = [], atrasado) {
     this.emitir('estado', 'pensando');
-    const empezo = Date.now(); let texto, uso = false;
+    const empezo = Date.now(); let texto, golpe, uso = false;
     const alUsar = (herramienta, salida) => {
       uso = true;
       // Lo que lee en los libros es para ella; del creador alcanza con cómo quedó.
@@ -209,7 +250,10 @@ export class Mesa {
       }
       // Si puede ser para él, lo averigua mientras piensa qué decir: hacerlo antes demoraba a quien espera. Si no se puede saber, contesta, salvo que ya haya contestado algo.
       const permiso = modo === 'quizas' && nuevos.length ? this.evaluar(nuevos, atrasado).catch(() => !atrasado) : undefined;
-      texto = await this.jugador.actuar(this.c, { modo, alUsar, permiso }).catch((e) => { throw Object.assign(e, { modo }); });
+      golpe = golpeDe(this.c); if (golpe?.contestado) golpe = undefined;
+      const responde = golpe && !golpe.dudoso;
+      texto = await this.jugador.actuar(this.c, { modo, alUsar, permiso, golpe }).catch((e) => { if (responde) return console.warn('golpe:', e.message); throw Object.assign(e, { modo }); });
+      if (responde) texto ||= fraseDelGolpe(this.c, golpe); // al DM que ataca se le contesta siempre
       // Si dijeron algo más mientras pensaba, lo piensa de nuevo una vez para no contestar tarde. Lo que ya tiró, vale.
       if (uso || !this.nuevos.length || this.c.pausado || vuelta) break;
       texto?.callar?.();
@@ -220,6 +264,9 @@ export class Mesa {
     const limite = Date.now() + (ESPERAN.includes(modo) ? 4000 : 6000), pausa = this.silencio * (['directo', 'mencion'].includes(modo) ? 1 : 1.7);
     while (Date.now() < limite && Date.now() - this.ultimoAudio < pausa) await new Promise((r) => setTimeout(r, Math.min(200, this.silencio)));
     if (this.c.pausado || (modo === 'hueco' && !uso && this.ultimoAudio > empezo)) { texto.callar?.(); return; } // el silencio ya lo llenó otro
+    const ahora = golpeDe(this.c);
+    if (ahora && ahora !== golpe && !ahora.contestado && this.nuevos.length) { texto.callar?.(); return; } // el ataque siguió: contesta a lo último
+    if (golpe) golpe.contestado = true;
     // Lo que dijeron mientras pensaba puede ser lo mismo repetido o el final de la frase: que lo mire antes de contestar dos veces.
     // Si era otro "te toca", ya está jugando ese turno: no juega dos.
     if (this.nuevos.length && this.directo) { this.directo = this.mencionado = this.urgente = false; this.nuevos = []; this.desde = 0; }

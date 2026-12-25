@@ -65,6 +65,13 @@ export function actualizarFicha(campana, cambios) {
   return tocados;
 }
 
+/** La armadura que vale ahora: la de la ficha más lo que dure de un conjuro. shortcut: solo estos cuatro; lo demás se suma a mano en la ficha. */
+export function caActual({ personaje: p }) {
+  const en = normalizar(p.concentracion);
+  const base = Math.max(p.ca, p.armaduraDeMago ? 13 + Math.floor((p.caracteristicas.des - 10) / 2) : 0, en === 'piel robliza' ? 16 : 0);
+  return base + (en === 'escudo de fe' ? 2 : 0) + (Date.now() - (p.escudoDesde ?? 0) < 60000 ? 5 : 0); // Escudo dura hasta su próximo turno, más o menos un minuto de mesa
+}
+
 export function lanzarHechizo(campana, nombre, nivelEspacio, ritual) {
   const pj = campana.personaje;
   const h = pj.hechizos.find((x) => normalizar(x.nombre) === normalizar(nombre));
@@ -73,8 +80,12 @@ export function lanzarHechizo(campana, nombre, nivelEspacio, ritual) {
   if (p) throw new Error(`"${h.nombre}" está prohibido en esta campaña.`);
   const listo = (como) => {
     const antes = pj.concentracion;
+    const ca = caActual(campana);
     if (h.conc) pj.concentracion = h.nombre;
-    return `Lanzás ${h.nombre} ${como}${h.conc ? ` Te concentrás en ${h.nombre}${antes && antes !== h.nombre ? ` y se corta ${antes}` : ''}.` : ''}`;
+    if (normalizar(h.nombre) === 'armadura de mago') pj.armaduraDeMago = true;
+    if (normalizar(h.nombre) === 'escudo') pj.escudoDesde = Date.now();
+    const queda = caActual(campana);
+    return `Lanzás ${h.nombre} ${como}${h.conc ? ` Te concentrás en ${h.nombre}${antes && antes !== h.nombre ? ` y se corta ${antes}` : ''}.` : ''}${queda !== ca ? ` CA ${queda}.` : ''}`;
   };
   if (h.nivel === 0) return listo('(truco, no gasta espacio).');
   if (ritual) {
@@ -160,7 +171,7 @@ export function descansar(campana, tipo, dadosDeGolpe = 0, azar) {
   const pj = campana.personaje, largo = tipo === 'largo', vale = (r) => largo || r.por === 'corto';
   if (largo) {
     pj.vida.actual = pj.vida.max;
-    Object.assign(pj, { temporales: 0, concentracion: '', muerte: { exitos: 0, fallos: 0 } });
+    Object.assign(pj, { temporales: 0, concentracion: '', armaduraDeMago: false, muerte: { exitos: 0, fallos: 0 } });
   }
   for (const r of pj.recursos ?? []) if (vale(r)) r.usados = 0;
   // El brujo recupera sus espacios también en el descanso corto.

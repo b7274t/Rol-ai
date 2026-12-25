@@ -61,4 +61,15 @@ export const PARTIDAS = {
     D('La partís al medio. Pero la tercera envuelve a Pip en su tela y lo arrastra a la oscuridad.', 'grupo', { pausa: 8 }),
     T('¡Ayuda, no me puedo mover!', 'grupo', { pausa: 8 }),
   ],
+  ataques: [
+    D('Un orco te ataca, Bruma. Saqué diecisiete, ¿te pega?', 'pj', rep('Bruma, ¿diecisiete te pega?')),
+    D('Son seis de daño.', 'pj', { sinNombre: true, repite: 'Bruma, recibís seis de daño' }),
+    D('El otro orco te dispara una flecha. Saqué once.', 'pj', { sinNombre: true, repite: 'Bruma, saqué once contra tu armadura' }),
+    A('Ataco al orco, saqué dieciocho.', 'otro', { pausa: 1.5 }),
+    D('Le pegás. Tormund, tirá el daño.', 'otro', { pausa: 1 }),
+    A('Nueve de daño.', 'otro', { pausa: 1.5 }),
+    D('El orco que queda te muerde el brazo.', 'pj', { sinNombre: true, repite: 'Bruma, te mordió el orco' }),
+    D('Cuatro.', 'pj', { sinNombre: true, repite: 'Bruma, recibís cuatro de daño' }),
+    D('Bruma, te toca a vos. ¿Qué hacés?', 'pj', rep('Bruma, es tu turno')),
+  ],
 };

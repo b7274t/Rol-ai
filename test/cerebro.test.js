@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cantaTirada, turnoDeOtro, detectarComando } from '../src/cerebro/comandos.js';
+import { leerGolpe } from '../src/cerebro/golpes.js';
 import { tirar } from '../src/cerebro/dados.js';
 import { Almacen } from '../src/cerebro/estado.js';
-import { actualizarFicha, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibido } from '../src/cerebro/ficha.js';
+import { actualizarFicha, caActual, lanzarHechizo, cambiarVida, cambiarObjeto, estaProhibido } from '../src/cerebro/ficha.js';
 import { urlPdf } from '../src/cerebro/nivel20.js';
 import { Gemini } from '../src/cerebro/gemini.js';
 import { Cerebro } from '../src/cerebro/index.js';
@@ -354,9 +355,43 @@ test('dice la tirada sin otro pedido, si la frase trae el lugar del número', as
 test('un golpe no se descuenta dos veces', async () => {
   const m = await montar({ evaluar: () => ({}), texto: '' }), usar = (cantidad) => { const t = m.c.jugador.usar(m.est, 'cambiar_vida', { cantidad }); m.est.registro.push({ t: 0, quien: 'Sistema', texto: t, tipo: 'sistema' }); }, oye = (texto) => m.est.registro.push({ quien: 'Lucas', texto, tipo: 'mesa' });
   m.est.personaje.vida = { actual: 17, max: 17, temporales: 0 };
-  oye('te muerde, son cinco de daño'); usar(-5); oye('Tormund, vas vos'); assert.throws(() => usar(-5), /ya lo aplicaste/); assert.equal(m.est.personaje.vida.actual, 12);
+  oye('te muerde, son cinco de daño'); usar(-5); oye('Tormund, vas vos'); assert.throws(() => usar(-5), /ya está aplicado/); assert.equal(m.est.personaje.vida.actual, 12);
   oye('otra te clava tres más'); usar(-3); m.est.registro.push({ quien: 'Sistema', texto: 'Curar: 1d8 [4] = 4', tipo: 'sistema' }); usar(4); assert.equal(m.est.personaje.vida.actual, 13);
   assert.equal(detectarComando('Glumas, es la primera, ¿qué haces', ['Bruma']), 'quizas');
+  m.c.cerrar();
+});
+
+test('ataques contra el personaje: entiende el total y el daño como se dicen en la mesa', () => {
+  const lee = (texto, golpe, ajeno) => { const g = leerGolpe(texto, { nombres: ['Bruma'], otros: ['Tormund', 'Pip'], golpe: golpe && { totales: [], ...golpe }, ajeno }); return g && [g.para, g.fase, g.danio ?? g.totales?.join(' ')].filter(Boolean).join(' '); };
+  const ataque = { fase: 'ataque' }, pega = { fase: 'pega' };
+  for (const [texto, espera, golpe, ajeno] of [
+    ['El orco te ataca, Bruma', 'ella ataque'], ['Saqué diecisiete', 'ella total 17', ataque], ['17', 'ella total 17', ataque], ['un diecisiete', 'ella total 17', ataque], ['Bruma, diecisiete, ¿qué hacés?', 'ella total 17', ataque], ['trece más cuatro, diecisiete', 'ella total 17', ataque],
+    ['diecinueve te pega', 'ella total 19'], ['¿Un 15 te da?', 'ella total 15'], ['te pego con un dieciocho', 'ella total 18'], ['me dio catorce contra tu armadura', 'ella total 14'], ['¿Supera tu CA un 16?', 'ella total 16'],
+    ['El orco te ataca, veintiuno', 'ella total 21'], ['El orco te ataca con dos hachas', 'ella ataque'], ['te ataca dos veces, diecisiete y doce', 'ella total 17 12'], ['El orco le pega a Bruma', 'ella pega'], ['El goblin le dispara a plumas', 'ella ataque'],
+    ['La araña te muerde', 'ella pega'], ['te pega', 'ella pega', ataque], ['¿te pega?', 'ella total 9', { fase: 'total', totales: [9] }], ['veinte natural, crítico', 'ella pega', ataque], ['el otro saca quince', 'ella total 15', { fase: 'total', totales: [9] }],
+    ['El orco te pega con el hacha, son siete de daño', 'ella danio 7'], ['recibís cuatro de daño', 'ella danio 4'], ['siete', 'ella danio 7', pega], ['son siete puntos', 'ella danio 7', pega], ['te saco cinco', 'ella danio 5'], ['treinta y cinco de daño', 'ella danio 35', pega], ['El orco le hace seis de daño a Bruma', 'ella danio 6'],
+    ['diecisiete te pega, ocho de daño', 'ella danio 8'], ['te hace doce de daño, la mitad si pasás la salvación', 'ella resta 12'], ['te hace siete de daño cortante y tres de daño de fuego', 'ella danio 10'],
+    ['Tormund, el orco te ataca', 'otro', ataque], ['El orco ataca a Pip', 'otro'], ['te ataca el orco', 'quizas ataque', undefined, true],
+    ['Saqué dieciocho'], ['Ataco a la araña que mordió a Bruma, saqué dieciocho', 'otro'], ['Bruma, le hacés siete de daño'], ['le hago siete de daño', 'otro', pega], ['Ataco al orco, saqué dieciocho', 'otro', pega], ['Ataco a la que mordió a Bruma, saqué dieciocho', 'otro', ataque], ['te curás siete puntos'], ['te quedan cinco puntos de vida'], ['El guardia te corta el paso'], ['te da dos monedas'], ['Te clava la mirada'], ['caminan treinta metros'], ['¿Le pego a la araña con 16?', 'otro'], ['Bruma, ¿qué hacés?'], ['Hay dos goblins', undefined, ataque],
+  ]) assert.equal(lee(texto, golpe, ajeno) ?? undefined, espera, texto);
+});
+
+test('la app compara con la armadura, descuenta el daño una vez y siempre contesta', async () => {
+  const guion = { evaluar: () => ({ para: 'otro', ganas: 0, regla: '', prohibe: [] }), texto: 'DIGO: ¡Ay!' };
+  const m = await montar(guion, { esperaGolpe: 120 }), { mesa, jugador } = m.c, sistema = () => m.est.registro.filter((r) => r.tipo === 'sistema').at(-1)?.texto, pedido = () => m.pedidos.at(-1).cuerpo.contents[0].parts[0].text;
+  Object.assign(m.est, { jugadores: ['Ana, que juega a Tormund'] }); Object.assign(m.est.personaje, { ca: 13, vida: { actual: 17, max: 17 }, hechizos: [{ nombre: 'Escudo', nivel: 1 }, { nombre: 'Manos ardientes', nivel: 1 }, { nombre: 'Armadura de mago', nivel: 1 }], espacios: { 1: { max: 4, usados: 0 } } });
+  const oye = async (texto, ms = 60) => { const n = m.dichos.length; await m.c.pedir('oir', { texto }); await dormir(ms); return m.dichos.length - n; }, usar = (n, d) => jugador.usar(m.est, n, d);
+  assert.equal(await oye('Kaelen, el orco te ataca'), 0, 'espera a que el DM tire'); assert.equal(await oye('saqué trece'), 1, 'y contesta'); assert.equal(sistema(), 'Ataque de 13 contra CA 13: te pega.'); assert.match(pedido(), /SÍ TE PEGA/);
+  assert.throws(() => usar('tirar_dado', { expresion: '1d8+3', motivo: 'Daño del orco' }), /lo tira el DM/); assert.throws(() => usar('cambiar_vida', { cantidad: -9 }), /Nadie dijo/); assert.throws(() => usar('lanzar_hechizo', { nombre: 'Manos ardientes' }), /No es tu turno/);
+  assert.equal(await oye('siete'), 1); assert.equal(m.est.personaje.vida.actual, 10); assert.match(pedido(), /Recibiste 7/); assert.throws(() => usar('cambiar_vida', { cantidad: -7 }), /ya está aplicado/);
+  await oye('el orco te ataca, doce'); assert.equal(sistema(), 'Ataque de 12 contra CA 13: no te pega.'); assert.throws(() => usar('lanzar_hechizo', { nombre: 'Escudo' }), /Ahora no lo uses/);
+  mesa.golpear('dieciséis te pega', {}, null); assert.match(usar('lanzar_hechizo', { nombre: 'Escudo' }), /CA 18.*ya no te pega/); await oye('siete de daño'); assert.equal(m.est.personaje.vida.actual, 10, 'lo frenó: no hay daño'); mesa.golpear('Kaelen, vas vos', {}, 'turno'); assert.equal(caActual(m.est), 13);
+  assert.match(usar('lanzar_hechizo', { nombre: 'Manos ardientes' }), /Lanzás/); assert.ok(usar('tirar_dado', { expresion: '3d6', motivo: 'Daño de Manos ardientes' }));
+  m.est.golpe = null; assert.equal(await oye('la araña te muerde', 200), 1, 'si el DM no dice el daño, lo pregunta');
+  guion.antes = () => ({ ok: false, status: 500, json: async () => ({ error: { message: 'x' } }) }); mesa.golpear('Kaelen, el orco te ataca, veinte', {}, 'mencion'); mesa.nuevos = [mesa.anotar('Lucas', 'x')]; await mesa.pensar(); assert.match(m.dichos.at(-1), /Me pega/, 'aunque Gemini falle');
+  guion.antes = undefined; m.est.personaje.rasgos = ['Furia']; const { actual } = m.est.personaje.vida; mesa.golpear('te hace ocho de daño', mesa.anotar('Lucas', 'te hace ocho de daño'), null); assert.equal(m.est.personaje.vida.actual, actual, 'con resistencia no lo resta sola'); usar('cambiar_vida', { cantidad: -4 });
+  assert.equal(await oye('Ataco al que lastimó a Kaelen, saqué quince'), 0, 'es la jugada de otro');
+  await oye('Tormund, el orco te ataca'); assert.equal(m.est.golpe, null); assert.equal(await oye('saqué diecisiete'), 0, 'el ataque a otro no es suyo');
   m.c.cerrar();
 });
 

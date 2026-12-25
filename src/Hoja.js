@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Boton, Chip, Entrada, Seccion, e } from './ui-ficha';
 import { Detalle, Enlace, Fila, Pestanas, Renglon } from './Reglas';
 import { CAR } from './cerebro/catalogo.js';
+import { caActual } from './cerebro/ficha.js';
 import { conSigno, metros, MONEDAS, objetoDe } from './cerebro/hoja.js';
 import { CLARO as C, LETRA as F } from './tema';
 
@@ -92,7 +93,7 @@ function General({ pj, f, cat, jugar, tirar, danio, setVer, editar, alAviso }) {
           {Object.keys(CORTO).map((k) => <Dato key={k} arriba={CORTO[k]} valor={conSigno(f.mod[k])} abajo={f.car[k]} rotulo={`Prueba de ${CAR[k]} ${conSigno(f.mod[k])}`} alTocar={() => tirar(`Prueba de ${CAR[k]}`, f.mod[k])} />)}
         </View>
         <View style={s.grilla}>
-          <Dato valor={f.ca} abajo="Armadura" rotulo={`Clase de armadura ${f.ca}`} />
+          <Dato valor={caActual({ personaje: pj })} abajo="Armadura" rotulo={`Clase de armadura ${caActual({ personaje: pj })}`} />
           <Dato valor={conSigno(f.iniciativa)} abajo="Iniciativa" rotulo={`Iniciativa ${conSigno(f.iniciativa)}`} alTocar={() => tirar('Iniciativa', f.iniciativa)} />
           <Dato valor={metros(f.velocidad)} abajo="Velocidad" rotulo={`Velocidad ${metros(f.velocidad)}`} />
         </View>

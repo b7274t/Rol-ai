@@ -8,6 +8,7 @@ import { Hoja } from './Hoja';
 import { Libros } from './Libros';
 import { Nivel20 } from './Nivel20';
 import { Reglas, Renglon } from './Reglas';
+import { caActual } from './cerebro/ficha.js';
 import { calcular, conSigno, mod } from './cerebro/hoja.js';
 import { CLARO as C, LETRA as F } from './tema';
 
@@ -143,7 +144,7 @@ function Importada({ c, mandar, hablar, trabajar, pestanas, ocupado, alPasar, ch
             {[-5, -1, 1, 5].map((d) => <Boton key={d} estilo={{ flex: 1, paddingHorizontal: 4 }} titulo={conSigno(d)} alTocar={() => mandar('jugar', { vida: d })} />)}
           </View>
         </Seccion>
-        <Seccion titulo="Características" nota={`Clase de armadura ${pj.ca}, velocidad ${pj.velocidad} pies`}>
+        <Seccion titulo="Características" nota={`Clase de armadura ${caActual({ personaje: pj })}, velocidad ${pj.velocidad} pies`}>
           <View style={s.grilla}>
             {Object.entries(pj.caracteristicas).map(([k, v]) => (
               <View key={k} style={s.celda}><Text style={e.rotulo}>{NOMBRES[k]}</Text><Text style={s.mod}>{conSigno(mod(v))}</Text><Text style={e.rotulo}>{v}</Text></View>

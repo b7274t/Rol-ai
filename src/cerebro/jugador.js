@@ -1,11 +1,12 @@
 // Todo lo que habla con la IA: interpretar al personaje, medir si conviene hablar, armar la ficha y resumir.
 import { tirar } from './dados.js';
-import { actualizarFicha, LIMPIAR, lanzarHechizo, cambiarVida, cambiarObjeto, cambiarEstado, usarRecurso, descansar } from './ficha.js';
+import { actualizarFicha, LIMPIAR, lanzarHechizo, caActual, cambiarVida, cambiarObjeto, cambiarEstado, usarRecurso, descansar } from './ficha.js';
 import { catalogo, consultar } from './catalogo.js';
 import { aplicar, editarHoja, hojaNueva, moverObjeto, objetoDe, pendientes, recibirEquipo, MONEDAS } from './hoja.js';
 import { fichaVacia, identidad } from './estado.js';
 import { GENEROS, VOCES } from './voces.js';
 import { companeros, normalizar, NUMEROS } from './comandos.js';
+import { cifras, enGolpe, hechosDelGolpe, pegan } from './golpes.js';
 
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', properties, required });
 const T = { type: 'string' }, N = { type: 'integer' };
@@ -124,11 +125,18 @@ const ACCION = /\b(ataco|les? (tiro|lanzo|disparo|pego|clavo)|lanzo (un|una|el|l
 const CANTIDAD = new RegExp(`\\b(\\d+|${NUMEROS.join('|')}|mitad|todo|cur\\w+)\\b`);
 /** El golpe sigue a la vista un rato y los modelos lo descuentan otra vez: después del último cambio alguien tiene que haber dicho otra cantidad. */
 function yaAplicado({ registro }, cantidad) {
-  const i = registro.findLastIndex((r) => r.tipo === 'sistema' && r.texto.startsWith('Vida: ') && r.t < Date.now() - 1000); // dos golpes en la misma jugada, sí
+  const i = registro.findLastIndex((r) => r.tipo === 'sistema' && r.texto.startsWith('Vida: ') && (r.mesa || r.t < Date.now() - 1000)); // dos golpes en la misma jugada, sí
   return i >= 0 && !registro.slice(i + 1).some((r) => (r.tipo === 'mesa' && CANTIDAD.test(normalizar(r.texto))) || (cantidad > 0 && r.tipo === 'sistema' && /= \d+/.test(r.texto)));
 }
 
+/** El daño que recibe lo dice la mesa: vale lo que se dijo, su mitad, su doble o la suma de dos partes. */
+function loDijeron({ registro }, n) {
+  const l = registro.slice(-10).flatMap((r) => (r.tipo === 'mesa' ? cifras(r.texto).match(/\b\d+\b/g) : r.tipo === 'sistema' && r.texto.match(/(?<== )\d+/g)) || []).map(Number);
+  return l.some((x, i) => [x, x >> 1, x * 2].includes(n) || l.some((y, j) => j > i && x + y === n));
+}
+
 const NOTA = 'Decí este total en voz alta, tal cual: ya incluye el bono. Qué encontrás o qué pasa lo cuenta el DM: no lo inventes.';
+const notaDe = (nombre, salida) => (nombre === 'tirar_dado' ? NOTA : salida.endsWith('ya no te pega.') ? `Decí claro, en una oración, que usás Escudo, que tu armadura sube a ${salida.match(/CA (\d+)/)[1]} y que por eso no te pega.` : undefined);
 const nombreDe = (c) => c.personaje.nombre || 'el personaje';
 
 /** Con qué cuenta el personaje, a mano: con la ficha sola, los modelos chicos se olvidan de lo que saben hacer. */
@@ -164,7 +172,8 @@ ${li(c.prohibidos, 'Nada.')}
 - Los dados salen siempre de tirar_dado: ${vivo ? 'esperá el resultado y decí ese total' : 'en decir ponés la frase con {total} y se completa sola'}. Ningún otro número. Tirá cuando el DM lo pida. Cuando atacás o lanzás un conjuro, hacelo de verdad en la misma jugada: lanzar_hechizo si es un conjuro, tirar_dado para impactar y tirar_dado para el daño, todo junto en la misma respuesta${vivo ? ' y antes de hablar' : ', cada tirada con su frase en decir'}; si ya tiraste para eso, no tires de nuevo.
 - Si no sabés de memoria qué hace un conjuro, rasgo u objeto, buscalo con consultar antes de usarlo.
 - Cada vez que hablás, la escena avanza: una acción, una idea o una pregunta. No narres silencios ni esperas, y no repitas lo que ya dijiste.
-- Cuando te hacen daño o te curan, actualizá la vida. Cuando pasa algo importante, guardalo con recordar.
+- Los ataques contra vos y el daño que recibís los tira y los dice el DM. Vos nunca tirás el daño que te hacen: si te pegan y no lo dijeron, preguntá cuánto es. Un ataque te pega si iguala o supera tu CA.
+- Cuando te curan o te hacen daño, actualizá la vida con el número que dijo la mesa, si la app no lo hizo ya. Cuando pasa algo importante, guardalo con recordar.
 
 # Cuándo describís y cuándo interpretás
 Como en cualquier mesa, a veces contás qué hace tu personaje y a veces hablás como si fueras él. Elegí según lo que está pasando:
@@ -192,7 +201,7 @@ La transcripción viene de un micrófono: puede tener errores, sobre todo en nom
 
 function fichaResumida(c) {
   const { personalidad, historia, genero, voz, habla, ...resto } = c.personaje;
-  return JSON.stringify(resto);
+  return JSON.stringify({ ...resto, ca: caActual(c) });
 }
 
 function contexto(c, cantidad = 60) {
@@ -223,14 +232,29 @@ export class Jugador {
 
   /** Ejecuta una herramienta sobre la campaña. Devuelve el texto que ve la IA; los errores se le devuelven para que corrija. */
   usar(c, nombre, d) {
+    const golpe = enGolpe(c);
     switch (nombre) {
       case 'tirar_dado': {
+        // Después de atacar o lanzar algo en esta misma jugada, el daño es el suyo. Y si el DM le pide que lo tire, también.
+        const suyo = () => c.registro.some((r) => (r.tipo === 'sistema' && r.t >= golpe.t && /^Lanzás|d20/.test(r.texto)) || (r.tipo === 'mesa' && r.t >= golpe.t - 15000 && /\btir(a|ate|ame|alo|atelo)\b/.test(normalizar(r.texto))));
+        if ((golpe && !/d20(?!\d)/i.test(d.expresion) && !suyo()) || /\b(recib\w*|sufr\w*|contra mi)\b/.test(normalizar(d.motivo))) throw new Error('El daño que te hacen lo tira el DM, no vos. Preguntale cuánto es.');
         if (c.dados === 'fisico') return `Dados físicos: pedí en voz alta que tiren ${d.expresion}${d.modo && d.modo !== 'normal' ? ` con ${d.modo}` : ''} por vos, y esperá el resultado.`;
         const r = tirar(d.expresion, d.modo);
         return `${d.motivo}: ${r.detalle} = ${r.total}${r.natural === 20 ? ' (20 natural)' : r.natural === 1 ? ' (1 natural)' : ''}`;
       }
-      case 'lanzar_hechizo': return lanzarHechizo(c, d.nombre, d.nivel_espacio, d.ritual);
-      case 'cambiar_vida': if (yaAplicado(c, d.cantidad)) throw new Error('Eso ya lo aplicaste: tu vida está al día.'); return cambiarVida(c, d.cantidad, d.temporales);
+      case 'lanzar_hechizo': {
+        const n = normalizar(d.nombre), charla = normalizar(c.registro.slice(-4).map((r) => r.texto).join(' '));
+        if (n === 'escudo' && !(golpe && pegan(c, golpe).length && pegan(c, golpe).every((x) => x < caActual(c) + 5)) && !charla.includes('proyectil')) throw new Error('Escudo solo sirve cuando un ataque te pega por menos de 5. Ahora no lo uses.');
+        if (golpe && !/reacci/i.test(this.cat.conjuros.find((x) => normalizar(x.nombre) === n)?.tiempo)) throw new Error('No es tu turno: ahora solo podés usar una reacción.');
+        const salida = lanzarHechizo(c, d.nombre, d.nivel_espacio, d.ritual);
+        if (n !== 'escudo' || !golpe) return salida;
+        golpe.fase = 'falla';
+        return `${salida} Con Escudo ya no te pega.`;
+      }
+      case 'cambiar_vida':
+        if (yaAplicado(c, d.cantidad)) throw new Error('Eso ya está aplicado: tu vida está al día.');
+        if (d.cantidad < 0 && !loDijeron(c, -d.cantidad)) throw new Error('Nadie dijo ese daño: lo tira el DM. Preguntale cuánto es.');
+        return cambiarVida(c, d.cantidad, d.temporales);
       case 'cambiar_objeto': return this.objeto(c, d);
       case 'usar_recurso': return usarRecurso(c, d.nombre, d.cantidad);
       case 'cambiar_estado': return cambiarEstado(c, d);
@@ -295,7 +319,7 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
             const { decir } = l.args ?? {}, total = salida.match(/= (-?\d+)$/)?.[1];
             if (l.name === 'consultar' || (l.name === 'tirar_dado' && !(total && decir?.includes('{total}')))) alcanza = false;
             else if (decir) frases.push(decir.replaceAll('{total}', total));
-            response = { result: salida, ...(l.name === 'tirar_dado' && { nota: NOTA }) };
+            response = { result: salida, ...(notaDe(l.name, salida) && { nota: notaDe(l.name, salida) }) };
           } catch (e) { response = { error: e.message }; alcanza = false; }
           hechos.push(`${l.name}: ${response.result ?? `no se pudo, ${response.error}`}`);
           return { functionResponse: { ...(l.id && { id: l.id }), name: l.name, response } };
@@ -317,7 +341,7 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
         const igual = `${name} ${JSON.stringify(args)}`;
         if (previas.has(igual)) return { id, name, response: previas.get(igual) }; // a veces pide dos veces lo mismo: vale la primera
         let response; // un error se le devuelve a la IA para que corrija
-        try { const salida = this.usar(c, name, args ?? {}); alUsar(name, salida); response = { result: salida, ...(name === 'tirar_dado' && { nota: NOTA }), ...(dijo && { ya_dijiste: `"${dijo}" No lo repitas: seguí desde ahí.` }) }; } catch (e) { response = { error: e.message }; }
+        try { const salida = this.usar(c, name, args ?? {}); alUsar(name, salida); response = { result: salida, ...(notaDe(name, salida) && { nota: notaDe(name, salida) }), ...(dijo && { ya_dijiste: `"${dijo}" No lo repitas: seguí desde ahí.` }) }; } catch (e) { response = { error: e.message }; }
         hechos.push(`${name}: ${response.result ?? `no se pudo, ${response.error}`}`); previas.set(igual, response);
         return { id, name, response };
       });
@@ -328,20 +352,20 @@ Queda: ${p.especie} ${p.clase} nivel ${p.nivel}, CA ${p.ca}, ${p.vida.max} PG, $
   }
 
   /** Devuelve lo que dice el personaje (un texto, o lo que ya está diciendo en vivo), o '' si no tiene nada para decir. modo: ver Mesa.hablar. permiso: promesa que dice si le toca, para ir pensando mientras se averigua. */
-  async actuar(c, { modo, alUsar, permiso }) {
-    const suyas = c.registro.filter((r) => r.tipo === 'personaje' && hablado(r.texto)).slice(-3), directo = modo === 'directo';
+  async actuar(c, { modo, alUsar, permiso, golpe }) {
+    const suyas = c.registro.filter((r) => r.tipo === 'personaje' && hablado(r.texto)).slice(-3), directo = modo === 'directo' || (!!golpe && !golpe.dudoso); // le tiene que contestar
     const nuevo = c.registro.slice(c.registro.lastIndexOf(suyas.at(-1)) + 1).some((r) => r.tipo === 'mesa');
     // A los modelos chicos se les pega un nombre y lo dicen en cada frase.
     const repetidos = companeros(c).filter((x) => suyas.filter((r) => r.texto.includes(x)).length >= 2);
-    let pedido = {
+    let pedido = (golpe && !golpe.dudoso ? hechosDelGolpe(c, golpe) : {
       directo: `Te acaban de dar la palabra. Actuá o respondé ahora: si es tu turno o preguntan qué hacés, hacé algo concreto.${nuevo ? '' : ' Nadie dijo nada nuevo: no lo comentes. Seguí la escena con algo concreto de tu personaje, una idea para el grupo o una pregunta al DM.'}`,
       quizas: `Puede que te toque: hablaste hace poco, preguntaron algo o le hablan a todo el grupo. Si te hablan, te contestan, te preguntan o pasa algo que tu personaje no dejaría pasar, reaccioná ahora${c.iniciativa ? '' : ', pero solo si te hablan a vos'}. Usá pasar si le hablan a otro, si es el turno o la tirada de otro, si es charla ajena al juego, si alguien quedó a mitad de una frase o si eso ya lo contestaste.`,
       mencion: 'Te hablan a vos, aunque tu nombre haya llegado mal escrito o no lo hayan dicho. Contestá o hacé lo que te piden, ahora. Solo si hablaban de vos con otro y no esperan nada tuyo, usá pasar.',
       propia: 'Nadie te llamó: hablás porque tu personaje tiene motivo. Reaccioná a lo que acaba de pasar con una decisión, una acción o una opinión. Si al pensarlo no hay nada que valga la pena, usá pasar.',
       hueco: 'La mesa se quedó callada y te toca moverla a vos. Hacé algo por tu cuenta, sin comentar el silencio: avanzá hacia lo que tu personaje busca, explorá un detalle de la escena, proponé el próximo paso o sacale charla a un compañero. Si están en una pausa ajena al juego, usá pasar.',
-    }[modo] + (suyas.length ? `\nLo último que dijiste fue: ${suyas.map((r) => `"${r.texto}"`).join(' ')} Ahora empezá de otra manera, con otra idea, y no repitas lo que ya pediste.${repetidos.length ? ` No nombres a ${repetidos.join(' ni a ')}.` : ''}` : '')
-      + (propio(c.personaje) && `\nTenés ${propio(c.personaje)}. Si hace falta algo que podés hacer vos, hacelo vos en vez de pedírselo a otro.`);
-    if (['propia', 'hueco'].includes(modo) && this.vivo?.apretado) return '';
+    }[modo] + (golpe ? `\n${hechosDelGolpe(c, golpe)}` : '')) + (suyas.length ? `\nLo último que dijiste fue: ${suyas.map((r) => `"${r.texto}"`).join(' ')} Ahora empezá de otra manera, con otra idea, y no repitas lo que ya pediste.${repetidos.length ? ` No nombres a ${repetidos.join(' ni a ')}.` : ''}` : '')
+      + (propio(c.personaje) && (!golpe || golpe.turno) && `\nTenés ${propio(c.personaje)}. Si hace falta algo que podés hacer vos, hacelo vos en vez de pedírselo a otro.`);
+    if (!golpe && ['propia', 'hueco'].includes(modo) && this.vivo?.apretado) return '';
     // Si le dieron la palabra, no puede pasar: quedarse muda parece una falla.
     const fuera = [c.hoja ? 'editar_ficha' : 'armar_personaje', directo && 'pasar'];
     let uso = false, herramientas = HERRAMIENTAS.filter((h) => !fuera.includes(h.name));

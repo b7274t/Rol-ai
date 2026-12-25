@@ -25,7 +25,7 @@ function parecido(palabra, nombre) {
 
 // Cómo suena una palabra: el micrófono confunde "Bruma" con "gruma", "plumas" o "guluma".
 const sonido = (p) => p.replace(/h/g, '').replace(/qu(?=[ei])|c(?=[aou])|g(?=[aourl])|q/g, 'k').replace(/c(?=[ei])|z|x/g, 's').replace(/ll/g, 'y').replace(/[bvf]/g, 'p').replace(/d/g, 't').replace(/r+/g, 'l').replace(/[nñ]/g, 'm').replace(/(.)\1/g, '$1').replace(/s$/, '');
-function suena(palabra, nombre) {
+export function suena(palabra, nombre) {
   const a = sonido(palabra), b = sonido(nombre);
   return b.length >= 4 && Math.abs(a.length - b.length) <= 1 && a.slice(-2) === b.slice(-2) && distancia(a, b) <= (b.length >= 5 ? 2 : 1);
 }
@@ -58,6 +58,9 @@ export function turnoDeOtro(texto, nombres, otros) {
 
 export const NUMEROS = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince', 'dieciseis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidos', 'veintitres', 'veinticuatro', 'veinticinco', 'veintiseis', 'veintisiete', 'veintiocho', 'veintinueve', 'treinta'];
 const CANTA = new RegExp(`^(ah |uh |bueno |che |y )?(yo )?((saque|me salio|me dio)( un)? |(?<=yo ))(\\d+|${NUMEROS.join('|')})\\b(?! (de dano|metros|pies))`);
+/** "¿Qué hacés?", aunque no la nombren. */
+export const preguntaQueHace = (texto) => /\b([vp]as ?[vgb]os|te toca|tu turno|que haces|que vas a hacer)\b/.test(normalizar(texto));
+
 /** "Yo saqué dieciocho": otro canta su tirada. */
 export const cantaTirada = (texto, nombres) => CANTA.test(normalizar(texto)) && !texto.includes('?') && !nombraAlPersonaje(texto, nombres);
 

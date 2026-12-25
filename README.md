@@ -45,6 +45,7 @@ La voz es la del mismo modelo que piensa la respuesta, y empieza a sonar mientra
 Está en la pestaña Ficha y es compatible con quinta edición (reglas de 2014). La persona y la IA editan el mismo personaje, y la app calcula los números.
 
 - **La hoja:** para jugar, en cinco pestañas: General, Tiradas, Conjuros, Rasgos y Equipo. Tocá un número en azul y tira el dado; lleva vida, espacios, usos, descansos y estados.
+- **Cuando lo atacan:** decí el total y la app lo compara con su armadura; decí el daño y se lo descuenta. El daño que recibe lo tirás siempre vos.
 - **Editar:** raza, clase o varias clases, niveles del 1 al 20, características, trasfondo, equipo y conjuros. Marca lo que falta decidir y no deja elegir lo prohibido en la campaña.
 - **Más, Reglas:** buscador de conjuros, objetos, clases y reglas.
 - **Más, Libros:** suma razas, clases, subclases, trasfondos, dotes, conjuros y objetos de un PDF tuyo (hasta 50 MB y 1000 páginas) o de un texto que pegues. Lo lee Gemini por partes: revisá lo que trajo antes de jugar.
