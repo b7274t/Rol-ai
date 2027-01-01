@@ -13,7 +13,7 @@ B=$HERE/out/build
 [ -d "$XSDK" ] || git clone -q https://github.com/xenosworks/xsdk "$XSDK"
 git -C "$XSDK" checkout -qf "$XSDK_COMMIT"
 git -C "$XSDK" apply "$HERE/xsdk/title_dll.patch"
-[ -x "${CROSS}gcc" ] || PREFIX="$PREFIX" "$XSDK/tools/toolchain/build.sh"
+[ -x "${CROSS}gcc" ] || PREFIX="$PREFIX" bash "$XSDK/tools/toolchain/build.sh"
 
 rm -rf "$B"; mkdir -p "$B/imports"
 python3 "$XSDK/tools/gen_imports.py" "$XSDK/imports/imports.txt" "$B/imports"
