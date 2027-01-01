@@ -1,0 +1,68 @@
+diff --git a/imports/imports.txt b/imports/imports.txt
+index a16230b..19cf9b5 100644
+--- a/imports/imports.txt
++++ b/imports/imports.txt
+@@ -180,3 +180,5 @@ xam.xex       0x2EC  XamIsUIActive
+ xam.xex       0x3CD  XGetLanguage
+ xam.xex       0x43F  GetTimeZoneInformation
+ xam.xex       0x5D7  XamGetLocaleEx
++# FPS overlay: temperatures from the SMC.
++xboxkrnl.exe  0x029  HalSendSMCMessage
+diff --git a/tools/elf2xex.py b/tools/elf2xex.py
+index e58e8df..cb2a956 100644
+--- a/tools/elf2xex.py
++++ b/tools/elf2xex.py
+@@ -46,6 +46,9 @@ MODULE_TITLE = 0x00000001
+ # Exports to titles and DLL (xenia:src/xenia/kernel/util/xex2_info.h:114-121): SynthXEX's sysdll type
+ # (SynthXEX 4bda05e src/main.c:261-262), with which xcn's plugin loads on the console (xcn:xbox360/build.sh:56).
+ MODULE_SYSTEM_DLL = 0x0000000A
++# A title DLL: the DLL flag alone, 64 KB pages, unloaded with the title.
++MODULE_TITLE_DLL = 0x00000008
++TITLE_DLL_REGION = range(0x88000000, 0x8C000000)
+ IMAGE_PAGE_SIZE_4KB = 0x10000000
+ SYSTEM_NO_FORCED_REBOOT = 0x00000001
+ SYSTEM_HANDLE_GAMEPAD_DISCONNECT = 0x00000020
+@@ -393,7 +396,7 @@ def build_xex(image, runs, entry, libraries, resources, args, base, page_bytes):
+     }
+     # A DLL has no stack size, system flags, TLS or execution info, as SynthXEX's system-DLL patch leaves them out
+     # (xcn-bridge:toolchain/synthxex_dll_patch.py:4-8, 41-62).
+-    if args.dll is None:
++    if args.dll is None and args.title_dll is None:
+         inline[HEADER_DEFAULT_STACK_SIZE] = args.stack_size
+         inline[HEADER_SYSTEM_FLAGS] = SYSTEM_NO_FORCED_REBOOT | SYSTEM_HANDLE_GAMEPAD_DISCONNECT
+         blocks[HEADER_TLS_INFO] = struct.pack(">IIII", TLS_SLOTS, 0, 0, 0)
+@@ -419,7 +422,8 @@ def build_xex(image, runs, entry, libraries, resources, args, base, page_bytes):
+     struct.pack_into(">III", security, 0x178, REGION_ALL, MEDIA_ALL, len(descriptors) // PAGE_DESCRIPTOR_BYTES)
+ 
+     header = bytearray(header_size)
+-    module_flags = MODULE_TITLE if args.dll is None else MODULE_SYSTEM_DLL
++    module_flags = (MODULE_TITLE_DLL if args.title_dll is not None
++        else MODULE_TITLE if args.dll is None else MODULE_SYSTEM_DLL)
+     struct.pack_into(">4sIIIII", header, 0, b"XEX2", module_flags, header_size, 0, security_offset, header_count)
+     header[0x18:0x18 + len(table)] = table
+     header[security_offset:security_offset + SECURITY_INFO_BYTES] = security
+@@ -453,16 +457,24 @@ def main():
+     parser.add_argument("--version", type=parse_version, default=0, help="the title's version, as 1.2.300.4")
+     parser.add_argument("--dll", type=lambda text: int(text, 0), metavar="BASE",
+         help="make a system DLL, a plugin, loaded at BASE, which no other module's image may overlap")
++    parser.add_argument("--title-dll", type=lambda text: int(text, 0), metavar="BASE",
++        help="make a title DLL, loaded at BASE and unloaded with the title")
+     args = parser.parse_args()
++    if args.title_dll is not None and (args.dll is not None or args.title_name or args.version):
++        fail("--title-dll takes no --dll, name or version")
+     if args.dll is not None and (args.title_name or args.version):
+         fail("a DLL has no name on the dashboard and no version")
+ 
+     base, page_bytes = (IMAGE_BASE, PAGE_BYTES) if args.dll is None else (args.dll, DLL_PAGE_BYTES)
++    if args.title_dll is not None:
++        base = args.title_dll
+     entry, sections = read_elf(args.elf.read_bytes())
+     image, runs = build_image(sections, base, page_bytes)
+     end = base + len(image)
+     if args.dll is not None and (base % page_bytes or base not in DLL_REGION or end > DLL_REGION.stop):
+         fail(f"a DLL's image, {base:#010x}-{end:#010x}, must be on 4 KB pages within 0x90000000-0x9FFFFFFF")
++    if args.title_dll is not None and (base % page_bytes or base not in TITLE_DLL_REGION or end > TITLE_DLL_REGION.stop):
++        fail(f"a title DLL's image, {base:#010x}-{end:#010x}, must be on 64 KB pages within 0x88000000-0x8BFFFFFF")
+     libraries = read_imports(sections, image, base)
+     patch_import_records(image, libraries, base)
+     headers_end = pe_headers(image, runs, entry, args.stack_size, base)
