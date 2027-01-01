@@ -3,13 +3,14 @@
 Adaptación de [Xbox360FPSCounter](https://github.com/MrMcClean1/Xbox360FPSCounter) (MIT, commit `a665d9a`)
 al compilador libre [xsdk](https://github.com/xenosworks/xsdk) (commit `6fc9217`).
 
-**Estado: experimental. Nunca se ha ejecutado en una consola.** El original sí funciona compilado con el XDK
+**Estado: experimental. Compila con xsdk, pero nunca se ha ejecutado en una consola.** El original sí funciona compilado con el XDK
 (según su autor); esta versión cambia el compilador y el formato de la DLL.
 
 ## Compilar (Linux o WSL)
 
     ./build.sh
 
+Hace falta tener instalados texinfo, flex, bison, libgmp-dev, libmpfr-dev y libmpc-dev.
 La primera vez compila el GCC de xsdk y descarga sus fuentes de ftp.gnu.org y sourceware.org.
 Resultado: `out/fps_hello.xex`.
 
